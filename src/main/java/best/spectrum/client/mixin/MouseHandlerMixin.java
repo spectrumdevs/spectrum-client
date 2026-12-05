@@ -25,6 +25,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.List;
 
+import static com.mojang.blaze3d.platform.InputConstants.PRESS;
+import static com.mojang.blaze3d.platform.InputConstants.RELEASE;
+
 @Mixin(MouseHandler.class)
 abstract class MouseHandlerMixin {
     @Shadow @Final private Minecraft minecraft;
@@ -46,6 +49,9 @@ abstract class MouseHandlerMixin {
             ci.cancel();
             return;
         }
+        if (action == PRESS && window != 0 && window == minecraft.getWindow().handle()) {
+            ClickGuiController.trackBaseMousePress(minecraft, event.button());
+        }
         if (ModuleInput.isGameplayInput(minecraft, window)) {
             ModuleInput.onMouse(ModuleManager.getInstance(), action, event);
         }
@@ -54,8 +60,8 @@ abstract class MouseHandlerMixin {
 
     @Inject(method = "onButton", at = @At("RETURN"))
     private void spectrum$afterButton(long window, MouseButtonInfo event, int action, CallbackInfo callback) {
-        if (window != 0 && window == minecraft.getWindow().handle()) {
-            ClickGuiController.afterMouseButton(minecraft, action);
+        if (action == RELEASE && window != 0 && window == minecraft.getWindow().handle()) {
+            ClickGuiController.afterBaseMouseRelease(minecraft, event.button());
         }
     }
 

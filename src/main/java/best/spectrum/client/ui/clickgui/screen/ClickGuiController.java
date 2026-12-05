@@ -55,11 +55,9 @@ public final class ClickGuiController {
     // Keep ownership of a press through its release, including after the overlay closes.
     private static final Set<Integer> consumedKeys = new HashSet<>();
     private static final Set<Integer> consumedButtons = new HashSet<>();
-    private static final Set<Integer> baseButtons = new HashSet<>();
     private static final Set<Integer> openerKeys = new HashSet<>();
     private static int blockedTextKey = NO_TEXT_KEY;
-    private static boolean pendingOpen;
-    private static ClientLevel pendingLevel;
+    private static BaseGesture baseGesture;
     private static Session session;
     private static ClickGuiOverlay overlay;
 
@@ -112,6 +110,7 @@ public final class ClickGuiController {
     }
 
     public static void update(Minecraft minecraft) {
+        checkBaseGestureContext(minecraft);
         Session current = session;
         if (current == null) {
             return;
@@ -136,8 +135,7 @@ public final class ClickGuiController {
     }
 
     public static void focusLost() {
-        baseButtons.clear();
-        clearPendingOpen();
+        resetBaseGesture();
         blockedTextKey = NO_TEXT_KEY;
         if (session != null) {
             session.keyPresses.clear();
@@ -231,7 +229,6 @@ public final class ClickGuiController {
         int button = event.button();
         if (action == RELEASE) {
             boolean consumed = consumedButtons.remove(button);
-            baseButtons.remove(button);
             if (session != null) {
                 if (session.buttonPresses.remove(button) && acceptsInput(minecraft)) {
                     Point mouse = session.pointer();
@@ -252,9 +249,6 @@ public final class ClickGuiController {
                 consumedButtons.add(button);
                 return true;
             }
-            if (action == PRESS) {
-                baseButtons.add(button);
-            }
             return false;
         }
 
@@ -272,15 +266,43 @@ public final class ClickGuiController {
         return true;
     }
 
-    public static void afterMouseButton(Minecraft minecraft, int action) {
-        if (action != RELEASE || !pendingOpen || !baseButtons.isEmpty()) {
+    public static void trackBaseMousePress(Minecraft minecraft, int button) {
+        Screen screen = minecraft.gui.screen();
+        if (!minecraft.isWindowActive() || isTransition(minecraft, screen)) {
             return;
         }
-        boolean open = minecraft.level == pendingLevel && mayOpen(minecraft);
-        clearPendingOpen();
-        if (open) {
+        if (baseGesture == null) {
+            baseGesture = new BaseGesture(screen, minecraft.level);
+        }
+        baseGesture.buttons.add(button);
+    }
+
+    public static void afterBaseMouseRelease(Minecraft minecraft, int button) {
+        // Vanilla's release handler may have changed the screen or started loading.
+        checkBaseGestureContext(minecraft);
+        BaseGesture gesture = baseGesture;
+        if (gesture == null || !gesture.buttons.remove(button) || !gesture.buttons.isEmpty()) {
+            return;
+        }
+        resetBaseGesture();
+        if (gesture.openRequested && mayOpen(minecraft)) {
             open(minecraft);
         }
+    }
+
+    public static void checkBaseGestureContext(Minecraft minecraft) {
+        if (baseGesture == null) {
+            return;
+        }
+        Screen screen = minecraft.gui.screen();
+        if (screen != baseGesture.screen || minecraft.level != baseGesture.level
+                || !minecraft.isWindowActive() || isTransition(minecraft, screen)) {
+            resetBaseGesture();
+        }
+    }
+
+    public static void resetBaseGesture() {
+        baseGesture = null;
     }
 
     public static void mouseMoved(Minecraft minecraft, double rawX, double rawY) {
@@ -378,22 +400,15 @@ public final class ClickGuiController {
     }
 
     private static void requestOpen(Minecraft minecraft) {
-        if (baseButtons.isEmpty()) {
+        if (baseGesture == null) {
             open(minecraft);
         } else {
             // Let an existing vanilla gesture finish on the screen that received its press.
-            pendingOpen = true;
-            pendingLevel = minecraft.level;
+            baseGesture.openRequested = true;
         }
     }
 
-    private static void clearPendingOpen() {
-        pendingOpen = false;
-        pendingLevel = null;
-    }
-
     private static void open(Minecraft minecraft) {
-        clearPendingOpen();
         minecraft.keyboardHandler.textEditing(minecraft.getWindow().handle(), null);
         if (overlay == null) {
             overlay = new ClickGuiOverlay(minecraft);
@@ -438,6 +453,18 @@ public final class ClickGuiController {
     }
 
     private record Point(double x, double y) {
+    }
+
+    private static final class BaseGesture {
+        final Screen screen;
+        final ClientLevel level;
+        final Set<Integer> buttons = new HashSet<>();
+        boolean openRequested;
+
+        BaseGesture(Screen screen, ClientLevel level) {
+            this.screen = screen;
+            this.level = level;
+        }
     }
 
     private static final class Session {

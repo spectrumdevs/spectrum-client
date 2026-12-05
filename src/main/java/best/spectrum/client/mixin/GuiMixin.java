@@ -22,7 +22,9 @@ import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
+import net.minecraft.client.gui.screens.Overlay;
 import net.minecraft.client.gui.screens.Screen;
+import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -35,6 +37,17 @@ abstract class GuiMixin {
     @Shadow @Final public Hud hud;
     @Shadow @Final private Minecraft minecraft;
     @Shadow public abstract Screen screen();
+
+    @Inject(method = "setScreen", at = @At(value = "FIELD", opcode = Opcodes.PUTFIELD, shift = At.Shift.AFTER,
+            target = "Lnet/minecraft/client/gui/Gui;screen:Lnet/minecraft/client/gui/screens/Screen;"))
+    private void spectrum$checkClickGuiScreen(Screen screen, CallbackInfo callback) {
+        ClickGuiController.checkBaseGestureContext(minecraft);
+    }
+
+    @Inject(method = "setOverlay", at = @At("RETURN"))
+    private void spectrum$checkClickGuiOverlay(Overlay overlay, CallbackInfo callback) {
+        ClickGuiController.checkBaseGestureContext(minecraft);
+    }
 
     @Inject(method = "extractRenderState", at = @At("HEAD"))
     private void spectrum$updateClickGui(DeltaTracker deltaTracker, boolean renderLevel, boolean gameLoadFinished,

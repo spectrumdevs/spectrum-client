@@ -18,6 +18,7 @@
         "MouseHandlerMixin",
         "MultiPlayerGameModeMixin",
         "OptionsMixin",
+        "SDLEventHandlerMixin",
         "SuggestionBoxInvoker",
         "TextInputManagerAccessor",
         "WindowMixin"
