@@ -490,22 +490,21 @@ public final class ClickGuiOverlay {
     }
 
     private void invokeKeyboardFocus(int key, boolean repeat) {
-        boolean activation = key == KEY_SPACE || key == KEY_RETURN || key == KEY_NUMPADENTER;
+        final boolean activation = !repeat && (key == KEY_SPACE || key == KEY_RETURN || key == KEY_NUMPADENTER);
+        final boolean horizontal = key == KEY_LEFT || key == KEY_RIGHT;
+        if (!activation && !horizontal) return;
+
         if (keyboardFocus instanceof ModuleRow row) {
-            if (activation && !repeat && row.module.isToggleable()) {
+            if (activation && row.module.isToggleable()) {
                 toggle(row);
-            } else if ((key == KEY_LEFT || key == KEY_RIGHT) && panels.get(row.module.category()).canRevealSettings(row)) {
+            } else if (horizontal && panels.get(row.module.category()).canRevealSettings(row)) {
                 row.expanded = key == KEY_RIGHT;
                 focusVisible = true;
             }
-        } else if (keyboardFocus == CLEAR_SEARCH && activation && !repeat) {
+        } else if (keyboardFocus == CLEAR_SEARCH && activation) {
             clearSearch();
         } else if (keyboardFocus instanceof CategoryPanel panel) {
-            if (activation && !repeat) {
-                panel.folded = !panel.folded;
-            } else if (key == KEY_LEFT || key == KEY_RIGHT) {
-                panel.folded = key == KEY_LEFT;
-            }
+            panel.folded = activation ? !panel.folded : key == KEY_LEFT;
             focusVisible = true;
         }
     }
