@@ -13,6 +13,7 @@ import best.spectrum.client.config.ConfigManager;
 import best.spectrum.client.module.Module;
 import best.spectrum.client.module.ModuleCategory;
 import best.spectrum.client.module.ModuleManager;
+import best.spectrum.client.module.setting.Setting;
 import best.spectrum.client.ui.clickgui.CategoryPanel.ControlLayout;
 import best.spectrum.client.ui.clickgui.CategoryPanel.ModuleRow;
 import best.spectrum.client.ui.clickgui.CategoryPanel.RowLayout;
@@ -37,6 +38,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -216,7 +218,8 @@ public final class ClickGuiOverlay {
         boolean editorOwnsOpener = ownsOpener();
         Target target = targetAt(mouseX, mouseY);
         SettingControl clicked = target.control();
-        if (focus != null && (focus != clicked || !focus.keepsFocusOnPress(mouseX, mouseY, button))) {
+        if (focus != null && (focus != clicked
+                || !target.resetsSetting(button) && !focus.keepsFocusOnPress(mouseX, mouseY, button))) {
             float oldScale = viewport.pixelScale();
             context.focus(null);
             layout(currentViewport());
@@ -227,7 +230,8 @@ public final class ClickGuiOverlay {
             clicked = target.control();
         }
         focusVisible = false;
-        if (opener && !editorOwnsOpener && !searchOpen && !target.resetsPanel(button)) {
+        if (opener && !editorOwnsOpener && !searchOpen && !target.resetsPanel(button)
+                && !target.resetsSetting(button)) {
             ClickGuiController.close();
             return;
         }
@@ -262,7 +266,11 @@ public final class ClickGuiOverlay {
             pressHeader(panel, button);
         } else if (clicked != null) {
             keyboardFocus = null;
-            dispatchMousePress(clicked, button, modifiers);
+            if (target.resetsSetting(button)) {
+                resetSetting(clicked);
+            } else {
+                dispatchMousePress(clicked, button, modifiers);
+            }
         } else if (row != null) {
             pressRow(panel, row.row(), button);
         } else if (target.verticalScrollbar() && button == MOUSE_BUTTON_LEFT) {
@@ -274,6 +282,17 @@ public final class ClickGuiOverlay {
 
     private void dispatchMousePress(SettingControl clicked, int button, int modifiers) {
         dispatch(clicked, () -> clicked.mousePressed(context, mouseX, mouseY, button, modifiers));
+    }
+
+    private void resetSetting(SettingControl control) {
+        control.cancel(context);
+        context.clearFocus(control);
+
+        final Setting<?> setting = control.setting();
+        if (!Objects.equals(setting.get(), setting.defaultValue())) {
+            setting.reset();
+            dispatch(control, context::commit);
+        }
     }
 
     private void pressHeader(CategoryPanel panel, int button) {
@@ -922,6 +941,10 @@ public final class ClickGuiOverlay {
                           boolean horizontalScrollbar, boolean verticalScrollbar) {
         private boolean resetsPanel(int button) {
             return header && button == MOUSE_BUTTON_MIDDLE;
+        }
+
+        private boolean resetsSetting(int button) {
+            return !overSearch && control != null && button == MOUSE_BUTTON_MIDDLE;
         }
     }
 
