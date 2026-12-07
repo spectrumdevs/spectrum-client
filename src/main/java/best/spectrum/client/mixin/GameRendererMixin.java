@@ -7,6 +7,8 @@
 
 package best.spectrum.client.mixin;
 
+import best.spectrum.client.event.EventManager;
+import best.spectrum.client.event.RendererShutdownEvent;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
 import best.spectrum.client.util.render.GuiCompositor;
 import best.spectrum.client.util.render.font.FontRenderer;
@@ -53,7 +55,8 @@ abstract class GameRendererMixin {
     }
 
     @Inject(method = "close", at = @At("HEAD"))
-    private void spectrum$closeClickGui(CallbackInfo ci) {
+    private void spectrum$shutdownRenderer(CallbackInfo ci) {
+        EventManager.getInstance().post(new RendererShutdownEvent());
         spectrum$closeCompositor();
     }
 

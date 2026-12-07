@@ -9,9 +9,12 @@ package best.spectrum.client.module.impl.render;
 
 import best.spectrum.client.module.ModuleCategory;
 import best.spectrum.client.module.ModuleRegistry;
+import best.spectrum.client.module.impl.render.modules.imageesp.ImageESP;
 
 public final class RenderRegistry extends ModuleRegistry {
     public RenderRegistry() {
         super(ModuleCategory.RENDER);
+
+        register(new ImageESP());
     }
 }

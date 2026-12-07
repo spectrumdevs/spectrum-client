@@ -9,6 +9,7 @@ package best.spectrum.client.mixin;
 
 import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.HudRenderEvent;
+import best.spectrum.client.event.InGameOverlayRenderEvent;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -80,8 +81,13 @@ abstract class GuiMixin {
     ))
     private void spectrum$renderHud(DeltaTracker deltaTracker, boolean renderLevel, boolean gameLoadFinished,
                                     CallbackInfo callback, @Local GuiGraphicsExtractor graphics) {
-        if (!hud.isHidden() && !(screen() instanceof LevelLoadingScreen)) {
-            EventManager.getInstance().post(new HudRenderEvent(graphics, deltaTracker));
+        if (screen() instanceof LevelLoadingScreen) return;
+
+        final EventManager events = EventManager.getInstance();
+        final boolean isHudVisible = !hud.isHidden();
+        events.post(new InGameOverlayRenderEvent(graphics, deltaTracker));
+        if (isHudVisible) {
+            events.post(new HudRenderEvent(graphics, deltaTracker));
         }
     }
 }

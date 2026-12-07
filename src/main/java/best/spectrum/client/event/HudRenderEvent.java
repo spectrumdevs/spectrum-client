@@ -10,5 +10,6 @@ package best.spectrum.client.event;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
+/** Fires when the in-game HUD is visible. (Even when F1 hides the HUD.) */
 public record HudRenderEvent(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
 }
