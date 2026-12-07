@@ -336,8 +336,11 @@ final class CategoryPanel {
         paint.outline(bounds.x(), bounds.y(), bounds.width(), bounds.height(), 0, frame, FRAME_COLOR);
         fill(paint, header, HEADER_COLOR);
         float center = header.y() + header.height() / 2;
-        paint.text(title, header.x() + paint.snap(7), baseline(center, 13, Weight.BOLD),
-                13, Weight.BOLD, INK, -.325f);
+        final float titleSize = 13;
+        final float titleSpacing = -.325f;
+        final float titleWidth = FontRenderer.width(title, titleSize, Weight.BOLD, titleSpacing);
+        paint.text(title, header.x() + (header.width() - titleWidth) / 2, baseline(center, titleSize, Weight.BOLD),
+                titleSize, Weight.BOLD, INK, titleSpacing);
         if (filtering) {
             String count = Integer.toString(filteredRows.size());
             float countRight = fold.x() - paint.snap(7);
