@@ -71,7 +71,6 @@ final class CategoryPanel {
     private Rect scrollbar;
     private Rect thumb;
     private List<RowLayout> rowLayouts = List.of();
-    private List<ControlLayout> controls = List.of();
 
     CategoryPanel(ModuleCategory category, List<Module> modules, ClickGuiState state) {
         this.category = category;
@@ -90,7 +89,7 @@ final class CategoryPanel {
     void collectOwners(Map<SettingControl, Module> owners) {
         for (ModuleRow row : rows) {
             for (Group group : row.groups) {
-                group.controls().forEach(control -> owners.put(control, row.module));
+                group.controls.forEach(control -> owners.put(control, row.module));
             }
         }
     }
@@ -175,55 +174,57 @@ final class CategoryPanel {
         float start = header.bottom() - scroll;
         float y = start;
         List<RowLayout> nextRows = new ArrayList<>();
-        List<ControlLayout> nextControls = new ArrayList<>();
         for (ModuleRow row : filteredRows) {
             float height = view.snap(Mth.lerp(row.enabledProgress, view.snap(21), view.snap(22.5f)));
             final Rect face = new Rect(header.x(), y, contentWidth, height);
             y += height;
-            List<Divider> dividers = new ArrayList<>();
-            int firstControl = nextControls.size();
+            final List<GroupLayout> groups = new ArrayList<>();
             float settingsHeight = row.reveal > 0 || row.expanded
-                    ? layoutSettings(view, row, header.x(), y, contentWidth, dividers, nextControls) : 0;
+                    ? layoutSettings(view, row, header.x(), y, contentWidth, groups) : 0;
             final Rect settings = new Rect(header.x(), y, contentWidth, view.snap(settingsHeight * row.reveal));
-            for (int i = firstControl; i < nextControls.size(); i++) {
-                ControlLayout item = nextControls.get(i);
-                nextControls.set(i, new ControlLayout(row, item.control(), item.bounds(), settings));
-            }
-            nextRows.add(new RowLayout(row, face, settings, dividers, firstControl, nextControls.size()));
+            nextRows.add(new RowLayout(row, face, settings, groups));
             y += settings.height();
         }
         rowLayouts = nextRows;
-        controls = nextControls;
         return view.snap(y - start);
     }
 
     private float layoutSettings(GuiViewport view, ModuleRow row, float x, float y, float width,
-                                 List<Divider> dividers, List<ControlLayout> result) {
+                                 List<GroupLayout> groups) {
         float start = y;
         float inset = view.snap(10);
         x += inset;
         width = Math.max(0, width - 2 * inset);
         y += frame + view.snap(8);
         for (final Group group : row.groups) {
-            List<SettingControl> present = group.controls().stream()
+            final List<SettingControl> present = group.controls.stream()
                     .filter(control -> control.setting().isVisible()).toList();
             if (present.isEmpty()) {
                 continue;
             }
-            if (!dividers.isEmpty()) {
+            if (!groups.isEmpty()) {
                 y += view.snap(10);
             }
             float titleHeight = view.snap(12.5f);
-            dividers.add(new Divider(group.title(), new Rect(x, y, width, titleHeight)));
-            y += titleHeight + view.snap(4);
-            for (SettingControl control : present) {
-                control.layout(x, y, width);
-                float height = Math.max(0, view.snap(control.height()));
-                result.add(new ControlLayout(row, control, new Rect(x, y, width, height), null));
-                y += height;
+            final Rect title = new Rect(x, y, width, titleHeight);
+            // Align the glyph with the controls and leave room for its focus outline.
+            final Rect chevron = new Rect(title.right() - view.snap(12), y, view.snap(16), titleHeight);
+            y = title.bottom();
+            final List<ControlLayout> controls = new ArrayList<>();
+            float controlY = y + view.snap(4);
+            if (!group.folded || group.reveal > 0) {
+                for (SettingControl control : present) {
+                    control.layout(x, controlY, width);
+                    float height = Math.max(0, view.snap(control.height()));
+                    controls.add(new ControlLayout(control, new Rect(x, controlY, width, height)));
+                    controlY += height;
+                }
             }
+            final Rect body = new Rect(x, y, width, view.snap((controlY - y) * group.reveal));
+            groups.add(new GroupLayout(group, title, chevron, body, controls));
+            y = body.bottom();
         }
-        return dividers.isEmpty() ? 0 : view.snap(y + frame + view.snap(9) - start);
+        return groups.isEmpty() ? 0 : view.snap(y + frame + view.snap(9) - start);
     }
 
     Rect bounds() {
@@ -262,14 +263,38 @@ final class CategoryPanel {
         return null;
     }
 
-    ControlLayout controlAt(float x, float y) {
+    private RowLayout settingsAt(float x, float y) {
         if (folded || !list.contains(x, y)) {
             return null;
         }
-        for (ControlLayout item : controls) {
-            if (item.row().expanded && item.reveal().contains(x, y) && item.bounds().contains(x, y)
-                    && item.control().contains(x, y)) {
+        for (RowLayout item : rowLayouts) {
+            if (item.row().expanded && item.settings().contains(x, y)) {
                 return item;
+            }
+        }
+        return null;
+    }
+
+    GroupLayout groupAt(float x, float y) {
+        final RowLayout settings = settingsAt(x, y);
+        if (settings == null) return null;
+        for (GroupLayout group : settings.groups()) {
+            if (group.title().contains(x, y) || group.chevron().contains(x, y)) {
+                return group;
+            }
+        }
+        return null;
+    }
+
+    ControlLayout controlAt(float x, float y) {
+        final RowLayout settings = settingsAt(x, y);
+        if (settings == null) return null;
+        for (GroupLayout group : settings.groups()) {
+            if (group.group().folded || !group.body().contains(x, y)) continue;
+            for (ControlLayout item : group.controls()) {
+                if (item.bounds().contains(x, y) && item.control().contains(x, y)) {
+                    return item;
+                }
             }
         }
         return null;
@@ -279,13 +304,8 @@ final class CategoryPanel {
         return rowLayouts;
     }
 
-    List<ControlLayout> controls() {
-        return controls;
-    }
-
     boolean canRevealSettings(ModuleRow row) {
-        return row.groups.stream().flatMap(group -> group.controls().stream())
-                .map(SettingControl::setting).anyMatch(Setting::isVisible);
+        return row.groups.stream().anyMatch(Group::isVisible);
     }
 
     void scrollBy(GuiViewport view, float amount) {
@@ -309,13 +329,17 @@ final class CategoryPanel {
         }
     }
 
-    void snapshot(Set<String> modules, Set<String> editors, Map<String, ClickGuiState.ChoiceList> choices) {
+    void snapshot(Set<String> modules, Set<String> foldedGroups, Set<String> editors,
+                  Map<String, ClickGuiState.ChoiceList> choices) {
         for (ModuleRow row : rows) {
             if (row.expanded) {
                 modules.add(row.module.id());
             }
             for (final Group group : row.groups) {
-                for (SettingControl control : group.controls()) {
+                if (group.folded) {
+                    foldedGroups.add(group.id);
+                }
+                for (SettingControl control : group.controls) {
                     String id = ClickGuiState.editorId(row.module, control.setting());
                     if (control.expanded()) {
                         editors.add(id);
@@ -347,7 +371,7 @@ final class CategoryPanel {
             paint.text(count, countRight - FontRenderer.width(count, 10, Weight.REGULAR),
                     baseline(center, 10, Weight.REGULAR), 10, Weight.REGULAR, 0xffe5f3ff);
         }
-        drawFold(paint, center, keyboardFocus == this);
+        drawFold(paint, fold, openProgress, keyboardFocus == this);
         if (list.height() <= 0) {
             return;
         }
@@ -362,7 +386,7 @@ final class CategoryPanel {
                     item.row().sampleHover(context, false);
                 }
                 if (list.overlaps(item.settings())) {
-                    drawSettings(paint, context, item, hoveredControl, mouseX, mouseY);
+                    drawSettings(paint, context, item, hoveredControl, mouseX, mouseY, keyboardFocus);
                 }
             }
             for (RowLayout item : rowLayouts) {
@@ -380,14 +404,14 @@ final class CategoryPanel {
         }
     }
 
-    private void drawFold(GuiCanvas paint, float centerY, boolean focused) {
-        float centerX = fold.x() + fold.width() / 2;
-        double angle = -Math.PI / 2 + openProgress * Math.PI / 2;
+    private void drawFold(GuiCanvas paint, Rect button, float progress, boolean focused) {
+        float centerX = button.x() + button.width() / 2;
+        float centerY = button.y() + button.height() / 2 - progress;
+        double angle = -Math.PI / 2 + progress * Math.PI / 2;
         float cosine = (float) Math.cos(angle);
         float sine = (float) Math.sin(angle);
         float radius = 3.5f;
         float halfHeight = radius / 2;
-        centerY -= openProgress;
         float x1 = centerX - radius * cosine + halfHeight * sine;
         float y1 = centerY - radius * sine - halfHeight * cosine;
         float x2 = centerX - halfHeight * sine;
@@ -398,14 +422,14 @@ final class CategoryPanel {
         paint.line(x2, y2, x3, y3, frame, 0xffc3e1f8);
         if (focused) {
             float pad = paint.snap(1);
-            paint.outline(fold.x(), fold.y() + pad, fold.width(), fold.height() - 2 * pad, 0, frame,
+            paint.outline(button.x(), button.y() + pad, button.width(), button.height() - 2 * pad, 0, frame,
                     0xffc1d9e8);
         }
     }
 
     @SuppressWarnings("try")
     private void drawSettings(GuiCanvas paint, SettingControl.Context context, RowLayout item,
-                              ControlLayout hovered, float mouseX, float mouseY) {
+                              ControlLayout hovered, float mouseX, float mouseY, Object keyboardFocus) {
         final Rect settings = item.settings();
         if (settings.height() <= 0) {
             return;
@@ -417,32 +441,47 @@ final class CategoryPanel {
             if (item.row().reveal >= 1) {
                 paint.rect(settings.x(), end - frame, settings.width(), frame, SETTINGS_BORDER);
             }
-            for (Divider divider : item.dividers()) {
-                drawDivider(paint, divider);
-            }
             final Rect clip = settings.intersect(list);
-            for (int i = item.firstControl(); i < item.controlEnd(); i++) {
-                final ControlLayout layout = controls.get(i);
-                if (clip.overlaps(layout.bounds())) {
-                    boolean hover = layout == hovered;
-                    layout.control().draw(paint, context, hover ? mouseX : -1, hover ? mouseY : -1);
+            for (GroupLayout group : item.groups()) {
+                if (clip.overlaps(group.title())) {
+                    drawDivider(paint, group, keyboardFocus == group.group());
+                }
+                final Rect body = clip.intersect(group.body());
+                if (body.height() <= 0) continue;
+                try (final GuiCanvas.Clip groupClip = paint.clip(body.x(), body.y(), body.width(), body.height())) {
+                    for (ControlLayout layout : group.controls()) {
+                        if (body.overlaps(layout.bounds())) {
+                            boolean hover = layout == hovered;
+                            layout.control().draw(paint, context, hover ? mouseX : -1, hover ? mouseY : -1);
+                        }
+                    }
                 }
             }
         }
     }
 
-    private void drawDivider(GuiCanvas paint, Divider divider) {
-        final Rect box = divider.bounds();
-        float textWidth = FontRenderer.width(divider.title(), 10, Weight.MEDIUM);
-        float rule = Math.max(0, paint.snap((box.width() - textWidth) / 2 - paint.snap(6)));
+    private void drawDivider(GuiCanvas paint, GroupLayout group, boolean focused) {
+        final Rect box = group.title();
+        final Rect chevron = group.chevron();
+        final float pad = paint.snap(6);
+        final float textRight = chevron.x() - pad;
+        String title = group.group().title;
+        float textWidth = FontRenderer.width(title, 10, Weight.MEDIUM);
+        if (textWidth > textRight - box.x()) {
+            title = fitLabel(title, textRight - box.x(), 10, Weight.MEDIUM, 0);
+            textWidth = FontRenderer.width(title, 10, Weight.MEDIUM);
+        }
+        final float textX = Math.min(box.x() + (box.width() - textWidth) / 2, textRight - textWidth);
+        final float ruleStart = paint.snap(textX + textWidth + pad);
         float centerY = box.y() + box.height() / 2;
         final FontRenderer.InkBounds ink = FontRenderer.inkBounds("H", 10, Weight.MEDIUM);
         float ruleTop = box.y() + (float) Math.floor((box.height() - frame) / 2 / paint.pixel() + 0.0001)
                 * paint.pixel();
-        paint.rect(box.x(), ruleTop, rule, frame, FRAME_COLOR);
-        paint.rect(box.right() - rule, ruleTop, rule, frame, FRAME_COLOR);
-        paint.text(divider.title(), box.x() + (box.width() - textWidth) / 2,
+        paint.rect(box.x(), ruleTop, paint.snap(textX - box.x() - pad), frame, FRAME_COLOR);
+        paint.rect(ruleStart, ruleTop, chevron.x() - ruleStart, frame, FRAME_COLOR);
+        paint.text(title, textX,
                 centerY - (ink.top() + ink.bottom()) / 2, 10, Weight.MEDIUM, SETTINGS_INK);
+        drawFold(paint, chevron, group.group().reveal, focused);
     }
 
     @SuppressWarnings("try")
@@ -486,7 +525,8 @@ final class CategoryPanel {
         }
         float nameWidth = Math.max(0, nameRight - left);
         if (nameWidth > 0) {
-            String name = fitModuleName(row.module.name(), nameWidth / textStretch);
+            String name = fitLabel(row.module.name(), nameWidth / textStretch,
+                    MODULE_NAME_SIZE, Weight.REGULAR, MODULE_NAME_SPACING);
             float baseline = baseline(center, MODULE_NAME_SIZE, Weight.REGULAR);
             try (final GuiCanvas.Clip ignored = paint.clip(left, faceY, nameWidth, faceHeight)) {
                 stretchText(paint, name, left, baseline, MODULE_NAME_SIZE, Weight.REGULAR, ink,
@@ -495,14 +535,14 @@ final class CategoryPanel {
         }
     }
 
-    private static String fitModuleName(String name, float width) {
-        if (FontRenderer.width(name, MODULE_NAME_SIZE, Weight.REGULAR, MODULE_NAME_SPACING) <= width) {
-            return name;
+    private static String fitLabel(String label, float width, float size, Weight weight, float spacing) {
+        if (FontRenderer.width(label, size, weight, spacing) <= width) {
+            return label;
         }
-        // Module names are restricted to ASCII PascalCase.
-        for (int end = name.length() - 1; end >= 0; end--) {
-            String shortened = name.substring(0, end) + "…";
-            if (FontRenderer.width(shortened, MODULE_NAME_SIZE, Weight.REGULAR, MODULE_NAME_SPACING) <= width) {
+        // Module and setting group names use ASCII.
+        for (int end = label.length() - 1; end >= 0; end--) {
+            final String shortened = label.substring(0, end) + "…";
+            if (FontRenderer.width(shortened, size, weight, spacing) <= width) {
                 return shortened;
             }
         }
@@ -536,16 +576,45 @@ final class CategoryPanel {
         return result;
     }
 
-    record RowLayout(ModuleRow row, Rect face, Rect settings, List<Divider> dividers,
-                     int firstControl, int controlEnd) {}
+    record RowLayout(ModuleRow row, Rect face, Rect settings, List<GroupLayout> groups) {}
 
-    record ControlLayout(ModuleRow row, SettingControl control, Rect bounds, Rect reveal) {}
+    record ControlLayout(SettingControl control, Rect bounds) {}
 
-    private record Divider(String title, Rect bounds) {}
+    record GroupLayout(Group group, Rect title, Rect chevron, Rect body, List<ControlLayout> controls) {}
 
     private record Match(ModuleRow row, int rank) {}
 
-    private record Group(String title, List<SettingControl> controls) {}
+    static final class Group {
+        final ModuleRow row;
+        boolean folded;
+        private final String id;
+        private final String title;
+        private final List<SettingControl> controls;
+        private float reveal;
+
+        private Group(ModuleRow row, String id, String title, List<SettingControl> controls, boolean folded) {
+            this.row = row;
+            this.id = id;
+            this.title = title;
+            this.controls = controls;
+            this.folded = folded;
+        }
+
+        boolean isVisible() {
+            return controls.stream().map(SettingControl::setting).anyMatch(Setting::isVisible);
+        }
+
+        private void sample(SettingControl.Context context) {
+            reveal = context.animations().animate(this, !folded, Motion.REVEAL);
+            if (!folded || reveal > 0) {
+                for (SettingControl control : controls) {
+                    if (control.setting().isVisible()) {
+                        control.sample(context);
+                    }
+                }
+            }
+        }
+    }
 
     static final class ModuleRow {
         final Module module;
@@ -569,14 +638,17 @@ final class CategoryPanel {
             name = normalizeSearch(module.name());
             List<String> words = new ArrayList<>();
             words.add(normalizeSearch(module.description()));
-            groups = module.groups().stream().map(group -> new Group(group.displayName().toUpperCase(Locale.ROOT),
-                    group.settings().stream().map(setting -> {
-                        words.add(normalizeSearch(setting.displayName()));
-                        setting.description().map(CategoryPanel::normalizeSearch).ifPresent(words::add);
-                        String id = ClickGuiState.editorId(module, setting);
-                        return SettingControl.create(setting, state.choiceList(id),
-                                state.expandedEditors().contains(id));
-                    }).toList())).toList();
+            groups = module.groups().stream().map(group -> {
+                final String groupId = module.id() + "/" + group.id();
+                final List<SettingControl> controls = group.settings().stream().map(setting -> {
+                    words.add(normalizeSearch(setting.displayName()));
+                    setting.description().map(CategoryPanel::normalizeSearch).ifPresent(words::add);
+                    final String id = ClickGuiState.editorId(module, setting);
+                    return SettingControl.create(setting, state.choiceList(id), state.expandedEditors().contains(id));
+                }).toList();
+                return new Group(this, groupId, group.displayName().toUpperCase(Locale.ROOT), controls,
+                        state.foldedGroups().contains(groupId));
+            }).toList();
             keywords = List.copyOf(words);
         }
 
@@ -592,13 +664,13 @@ final class CategoryPanel {
             reveal = context.animations().animate(this, expanded, Motion.REVEAL);
             if (expanded || reveal > 0) {
                 for (Group group : groups) {
-                    for (SettingControl control : group.controls()) {
-                        if (control.setting().isVisible()) {
-                            control.sample(context);
-                        }
-                    }
+                    group.sample(context);
                 }
             }
+        }
+
+        boolean hasOpenGroup(SettingControl control) {
+            return groups.stream().anyMatch(group -> !group.folded && group.controls.contains(control));
         }
 
         private void sampleHover(SettingControl.Context context, boolean target) {

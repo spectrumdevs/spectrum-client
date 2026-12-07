@@ -21,6 +21,7 @@ public record ClickGuiState(
         Map<ModuleCategory, Panel> panels,
         List<ModuleCategory> stack,
         Set<String> expandedModules,
+        Set<String> foldedGroups,
         Set<String> expandedEditors,
         Map<String, ChoiceList> choices,
         double horizontalScroll,
@@ -28,7 +29,7 @@ public record ClickGuiState(
         String query
 ) {
     public static final ClickGuiState DEFAULT = new ClickGuiState(Map.of(), List.of(ModuleCategory.values()),
-            Set.of(), Set.of(), Map.of(), 0, false, "");
+            Set.of(), Set.of(), Set.of(), Map.of(), 0, false, "");
     static final double MAX_COORDINATE = 1_000_000;
 
     public ClickGuiState {
@@ -37,6 +38,7 @@ public record ClickGuiState(
         ordered.addAll(List.of(ModuleCategory.values()));
         stack = List.copyOf(ordered);
         expandedModules = Set.copyOf(expandedModules);
+        foldedGroups = Set.copyOf(foldedGroups);
         expandedEditors = Set.copyOf(expandedEditors);
         choices = Map.copyOf(choices);
         horizontalScroll = requireScroll(horizontalScroll);

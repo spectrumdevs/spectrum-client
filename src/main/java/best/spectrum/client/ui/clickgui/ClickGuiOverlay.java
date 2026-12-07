@@ -15,6 +15,8 @@ import best.spectrum.client.module.ModuleCategory;
 import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.setting.Setting;
 import best.spectrum.client.ui.clickgui.CategoryPanel.ControlLayout;
+import best.spectrum.client.ui.clickgui.CategoryPanel.Group;
+import best.spectrum.client.ui.clickgui.CategoryPanel.GroupLayout;
 import best.spectrum.client.ui.clickgui.CategoryPanel.ModuleRow;
 import best.spectrum.client.ui.clickgui.CategoryPanel.RowLayout;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
@@ -261,6 +263,8 @@ public final class ClickGuiOverlay {
             }
         } else if (row != null) {
             pressRow(panel, row.row(), button);
+        } else if (target.group() != null) {
+            pressGroup(target.group(), button);
         } else if (target.verticalScrollbar() && button == MOUSE_BUTTON_LEFT) {
             startVerticalScroll(panel);
         } else {
@@ -305,6 +309,16 @@ public final class ClickGuiOverlay {
         } else if (button == MOUSE_BUTTON_LEFT) {
             keyboardFocus = row;
             pressedTarget = row;
+        }
+    }
+
+    private void pressGroup(GroupLayout layout, int button) {
+        keyboardFocus = null;
+        if (button == MOUSE_BUTTON_RIGHT || button == MOUSE_BUTTON_LEFT && layout.chevron().contains(mouseX, mouseY)) {
+            final Group group = layout.group();
+            keyboardFocus = group;
+            group.folded = !group.folded;
+            removeHiddenFocus();
         }
     }
 
@@ -506,6 +520,9 @@ public final class ClickGuiOverlay {
         } else if (keyboardFocus instanceof CategoryPanel panel) {
             panel.folded = activation ? !panel.folded : key == KEY_LEFT;
             focusVisible = true;
+        } else if (keyboardFocus instanceof Group group) {
+            group.folded = activation ? !group.folded : key == KEY_LEFT;
+            focusVisible = true;
         }
     }
 
@@ -534,10 +551,17 @@ public final class ClickGuiOverlay {
                         targets.add(new FocusTarget(panel, row.row(), row.face().y() + row.face().height() / 2));
                     }
                     if (row.row().expanded) {
-                        for (int i = row.firstControl(); i < row.controlEnd(); i++) {
-                            final CategoryPanel.ControlLayout item = panel.controls().get(i);
-                            if (item.control().focusable() && item.reveal().overlaps(item.bounds())) {
-                                targets.add(new FocusTarget(panel, item.control(), item.control().focusY()));
+                        for (GroupLayout group : row.groups()) {
+                            if (row.settings().overlaps(group.title())) {
+                                targets.add(new FocusTarget(panel, group.group(),
+                                        group.title().y() + group.title().height() / 2));
+                            }
+                            if (group.group().folded) continue;
+                            final Rect visible = row.settings().intersect(group.body());
+                            for (ControlLayout item : group.controls()) {
+                                if (item.control().focusable() && visible.overlaps(item.bounds())) {
+                                    targets.add(new FocusTarget(panel, item.control(), item.control().focusY()));
+                                }
                             }
                         }
                     }
@@ -733,18 +757,18 @@ public final class ClickGuiOverlay {
 
     private Target targetAt(float x, float y) {
         if (searchOpen && search.bounds().contains(x, y)) {
-            return new Target(null, null, search.clear().contains(x, y) ? null : search,
+            return new Target(null, null, null, search.clear().contains(x, y) ? null : search,
                     false, true, false, false);
         }
         if (horizontalTrack != null && horizontalTrack.contains(x, y)) {
-            return new Target(null, null, null, false, false, true, false);
+            return new Target(null, null, null, null, false, false, true, false);
         }
         CategoryPanel panel = panelAt(x, y);
         if (panel == null) {
-            return new Target(null, null, null, false, false, false, false);
+            return new Target(null, null, null, null, false, false, false, false);
         }
         ControlLayout entry = panel.controlAt(x, y);
-        return new Target(panel, panel.rowAt(x, y), entry == null ? null : entry.control(),
+        return new Target(panel, panel.rowAt(x, y), panel.groupAt(x, y), entry == null ? null : entry.control(),
                 panel.header().contains(x, y), false, false,
                 panel.scrollbar() != null && panel.scrollbar().contains(x, y));
     }
@@ -777,7 +801,15 @@ public final class ClickGuiOverlay {
             capture = null;
             dispatch(hidden, () -> hidden.cancel(context));
         }
-        if (keyboardFocus instanceof ModuleRow row) {
+        if (keyboardFocus instanceof Group group && (!group.row.expanded || !group.isVisible())) {
+            keyboardFocus = null;
+        }
+        final ModuleRow row = switch (keyboardFocus) {
+            case ModuleRow module -> module;
+            case Group group -> group.row;
+            case null, default -> null;
+        };
+        if (row != null) {
             CategoryPanel panel = panels.get(row.module.category());
             if (panel.folded || !panel.filteredRows.contains(row)) {
                 keyboardFocus = null;
@@ -794,7 +826,8 @@ public final class ClickGuiOverlay {
             return false;
         }
         CategoryPanel panel = panels.get(owner.category());
-        return !panel.folded && panel.filteredRows.stream().anyMatch(row -> row.module == owner && row.expanded);
+        return !panel.folded && panel.filteredRows.stream()
+                .anyMatch(row -> row.module == owner && row.expanded && row.hasOpenGroup(control));
     }
 
     private void cancelPointer() {
@@ -811,15 +844,16 @@ public final class ClickGuiOverlay {
     private ClickGuiState snapshot() {
         final EnumMap<ModuleCategory, ClickGuiState.Panel> placements = new EnumMap<>(ModuleCategory.class);
         final HashSet<String> expandedModules = new HashSet<>();
+        final HashSet<String> foldedGroups = new HashSet<>();
         final HashSet<String> expandedEditors = new HashSet<>();
         final HashMap<String, ClickGuiState.ChoiceList> choices = new HashMap<>();
         for (CategoryPanel panel : panels.values()) {
             placements.put(panel.category, new ClickGuiState.Panel(panel.position, panel.folded, panel.scroll,
                     needle.isEmpty() ? panel.scroll : panel.unfilteredScroll));
-            panel.snapshot(expandedModules, expandedEditors, choices);
+            panel.snapshot(expandedModules, foldedGroups, expandedEditors, choices);
         }
         return new ClickGuiState(placements, stack.stream().map(panel -> panel.category).toList(),
-                expandedModules, expandedEditors, choices, horizontalScroll, searchOpen, search.query());
+                expandedModules, foldedGroups, expandedEditors, choices, horizontalScroll, searchOpen, search.query());
     }
 
     private boolean dispatch(SettingControl control, BooleanSupplier action) {
@@ -924,8 +958,8 @@ public final class ClickGuiOverlay {
         }
     }
 
-    private record Target(CategoryPanel panel, RowLayout row, SettingControl control, boolean header, boolean overSearch,
-                          boolean horizontalScrollbar, boolean verticalScrollbar) {
+    private record Target(CategoryPanel panel, RowLayout row, GroupLayout group, SettingControl control,
+                          boolean header, boolean overSearch, boolean horizontalScrollbar, boolean verticalScrollbar) {
         private boolean resetsPanel(int button) {
             return header && button == MOUSE_BUTTON_MIDDLE;
         }

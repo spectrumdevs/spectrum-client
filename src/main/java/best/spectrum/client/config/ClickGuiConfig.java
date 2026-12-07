@@ -36,7 +36,7 @@ final class ClickGuiConfig {
     private static final String BROWSING = "browsing";
     private static final String ID = "[a-z0-9]+(?:-[a-z0-9]+)*";
     private static final Pattern MODULE_ID = Pattern.compile(ID);
-    private static final Pattern EDITOR_ID = Pattern.compile(ID + "/" + ID);
+    private static final Pattern NESTED_ID = Pattern.compile(ID + "/" + ID);
 
     private final Path path;
     private final List<Setting<?>> settings;
@@ -136,6 +136,7 @@ final class ClickGuiConfig {
         state.stack().forEach(category -> stack.add(categoryId(category)));
         encoded.add("stack", stack);
         encoded.add("expanded-modules", encodeIds(state.expandedModules()));
+        encoded.add("folded-groups", encodeIds(state.foldedGroups()));
         encoded.add("expanded-editors", encodeIds(state.expandedEditors()));
 
         final JsonObject choices = new JsonObject();
@@ -206,7 +207,7 @@ final class ClickGuiConfig {
 
             final HashMap<String, ClickGuiState.ChoiceList> choices = new HashMap<>();
             for (final Map.Entry<String, JsonElement> entry : object(data.get("choices")).entrySet()) {
-                if (id(entry.getKey(), EDITOR_ID) == null || !(entry.getValue() instanceof JsonObject choice)) {
+                if (id(entry.getKey(), NESTED_ID) == null || !(entry.getValue() instanceof JsonObject choice)) {
                     malformed = true;
                     continue;
                 }
@@ -216,7 +217,8 @@ final class ClickGuiConfig {
 
             return new ClickGuiState(panels, List.copyOf(readIds(data.get("stack"), ClickGuiConfig::category)),
                     readIds(data.get("expanded-modules"), value -> id(value, MODULE_ID)),
-                    readIds(data.get("expanded-editors"), value -> id(value, EDITOR_ID)),
+                    readIds(data.get("folded-groups"), value -> id(value, NESTED_ID)),
+                    readIds(data.get("expanded-editors"), value -> id(value, NESTED_ID)),
                     choices, scroll(data.get("horizontal-scroll")), bool(data.get("search-open")),
                     text(data.get("query")));
         }
