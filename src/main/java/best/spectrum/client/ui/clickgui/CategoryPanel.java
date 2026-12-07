@@ -331,7 +331,7 @@ final class CategoryPanel {
 
     @SuppressWarnings("try")
     void draw(GuiCanvas paint, SettingControl.Context context, RowLayout hoveredRow, ControlLayout hoveredControl,
-              float mouseX, float mouseY, Object keyboardFocus, boolean filtering, boolean headerHovered) {
+              float mouseX, float mouseY, Object keyboardFocus, boolean filtering) {
         paint.backdrop(bounds.x(), bounds.y(), bounds.width(), bounds.height());
         paint.outline(bounds.x(), bounds.y(), bounds.width(), bounds.height(), 0, frame, FRAME_COLOR);
         fill(paint, header, HEADER_COLOR);
@@ -348,9 +348,6 @@ final class CategoryPanel {
                     baseline(center, 10, Weight.REGULAR), 10, Weight.REGULAR, 0xffe5f3ff);
         }
         drawFold(paint, center, keyboardFocus == this);
-        if (headerHovered && fold.contains(mouseX, mouseY)) {
-            paint.cursor(com.mojang.blaze3d.platform.cursor.CursorTypes.POINTING_HAND);
-        }
         if (list.height() <= 0) {
             return;
         }

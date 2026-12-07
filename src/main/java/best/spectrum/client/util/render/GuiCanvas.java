@@ -9,7 +9,6 @@ package best.spectrum.client.util.render;
 
 import best.spectrum.client.util.render.font.FontRenderer;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.platform.cursor.CursorType;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
@@ -80,10 +79,6 @@ public final class GuiCanvas {
 
     public void opacity(float alpha) {
         opacity = Math.clamp(alpha, 0, 1);
-    }
-
-    public void cursor(CursorType cursor) {
-        graphics.requestCursor(cursor);
     }
 
     public void rect(float x, float y, float width, float height, int color) {

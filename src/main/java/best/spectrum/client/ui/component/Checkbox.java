@@ -11,7 +11,6 @@ import best.spectrum.client.module.setting.BooleanSetting;
 import best.spectrum.client.util.animation.AnimationManager.Motion;
 import best.spectrum.client.util.render.GuiCanvas;
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.platform.cursor.CursorTypes;
 
 final class Checkbox extends SettingControl {
     private final BooleanSetting value;
@@ -25,9 +24,6 @@ final class Checkbox extends SettingControl {
     @Override
     public void draw(GuiCanvas paint, Context context, float mouseX, float mouseY) {
         boolean hovered = contains(mouseX, mouseY);
-        if (hovered) {
-            paint.cursor(CursorTypes.POINTING_HAND);
-        }
         float side = paint.snap(12);
         float checkX = x + width - side;
         float checkY = y + (ROW_HEIGHT - side) / 2;

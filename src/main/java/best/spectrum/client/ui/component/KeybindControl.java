@@ -13,7 +13,6 @@ import best.spectrum.client.util.animation.AnimationManager.Motion;
 import best.spectrum.client.util.render.GuiCanvas;
 import best.spectrum.client.util.render.font.FontRenderer;
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.platform.cursor.CursorTypes;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -76,9 +75,6 @@ final class KeybindControl extends SettingControl {
         float buttonHeight = paint.snap(rowHeight - (ROW_HEIGHT - CONTROL_HEIGHT));
         float buttonY = paint.snap(y + (rowHeight - buttonHeight) / 2);
         boolean hovered = hit(mouseX, mouseY, x, y, width, rowHeight);
-        if (hovered) {
-            paint.cursor(CursorTypes.POINTING_HAND);
-        }
         drawLabel(paint, value.displayName(), width - buttonWidth - 6, rowHeight);
         float border = context.animations().animate(highlight, hovered || context.focused(this), Motion.HOVER_COLOR);
         paint.rect(buttonX, buttonY, buttonWidth, buttonHeight, CONTROL);

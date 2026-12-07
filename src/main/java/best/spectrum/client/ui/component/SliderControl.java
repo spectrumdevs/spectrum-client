@@ -11,7 +11,6 @@ import best.spectrum.client.module.setting.Setting;
 import best.spectrum.client.util.render.GuiCanvas;
 import best.spectrum.client.util.render.font.FontRenderer;
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import net.minecraft.client.input.KeyEvent;
 
 abstract class SliderControl<T extends Number & Comparable<T>> extends SettingControl {
@@ -108,9 +107,6 @@ abstract class SliderControl<T extends Number & Comparable<T>> extends SettingCo
             if (upperEditor != null) {
                 drawThumb(paint, upperX, trackFocus == Endpoint.UPPER);
             }
-        }
-        if (dragging || trackContains(mouseX, mouseY)) {
-            paint.cursor(CursorTypes.RESIZE_EW);
         }
     }
 
@@ -405,9 +401,6 @@ abstract class SliderControl<T extends Number & Comparable<T>> extends SettingCo
         editor.draw(paint, x, editorY(), width, valueHeight,
                 hovered || focused && valueFocused && focusedEndpoint == endpoint, false,
                 editor.editing() ? null : fitCaption(scale.caption(value(endpoint)), width - CAPTION_PADDING), true);
-        if (hovered) {
-            paint.cursor(editor.editing() ? CursorTypes.IBEAM : CursorTypes.POINTING_HAND);
-        }
     }
 
     private static String fitCaption(String caption, float width) {

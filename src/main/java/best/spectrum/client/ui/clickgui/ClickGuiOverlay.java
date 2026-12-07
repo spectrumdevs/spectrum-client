@@ -25,7 +25,6 @@ import best.spectrum.client.util.animation.AnimationManager;
 import best.spectrum.client.util.render.GuiCanvas;
 import best.spectrum.client.util.render.GuiViewport;
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
@@ -164,7 +163,6 @@ public final class ClickGuiOverlay {
         mouseX = (float) pointerX;
         mouseY = (float) pointerY;
         paint.opacity(alpha);
-        paint.cursor(CursorTypes.ARROW);
 
         boolean overSearch = searchOpen && search.bounds().contains(mouseX, mouseY);
         boolean overTrack = horizontalTrack != null && horizontalTrack.contains(mouseX, mouseY);
@@ -175,24 +173,14 @@ public final class ClickGuiOverlay {
             }
             RowLayout hoverRow = target == panel ? panel.rowAt(mouseX, mouseY) : null;
             ControlLayout hoverControl = target == panel ? panel.controlAt(mouseX, mouseY) : null;
-            boolean overHeader = target == panel && panel.header().contains(mouseX, mouseY);
-            if (panelDrag != null || overHeader) {
-                paint.cursor(CursorTypes.RESIZE_ALL);
-            } else if (hoverRow != null
-                    && (hoverRow.row().module.isToggleable() || panel.canRevealSettings(hoverRow.row()))) {
-                paint.cursor(CursorTypes.POINTING_HAND);
-            }
             paint.graphics().nextStratum();
             panel.draw(paint, context, hoverRow, hoverControl, mouseX, mouseY,
-                    focusVisible ? keyboardFocus : null, !needle.isEmpty(), overHeader);
+                    focusVisible ? keyboardFocus : null, !needle.isEmpty());
         }
         if (horizontalTrack != null) {
             paint.graphics().nextStratum();
             fill(paint, horizontalTrack, 0x7d05193d);
             fill(paint, horizontalThumb, 0xff607989);
-            if (overTrack && active) {
-                paint.cursor(CursorTypes.RESIZE_EW);
-            }
         }
         if (searchOpen) {
             paint.graphics().nextStratum();

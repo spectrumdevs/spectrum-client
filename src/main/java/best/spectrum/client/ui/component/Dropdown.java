@@ -17,7 +17,6 @@ import best.spectrum.client.util.animation.AnimationManager.Motion;
 import best.spectrum.client.util.render.GuiCanvas;
 import best.spectrum.client.util.render.font.FontRenderer;
 import best.spectrum.client.util.render.font.FontRenderer.Weight;
-import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import net.minecraft.core.Registry;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
@@ -218,9 +217,6 @@ public final class Dropdown<T> extends SettingControl {
         float buttonY = paint.snap(y + (rowHeight - optionHeight) / 2);
         drawLabel(paint, Math.max(0, width - triggerWidth - arrowInset));
         boolean highlight = (focused && focus == Focus.TRIGGER) || hitTrigger(mouseX, mouseY);
-        if (hitTrigger(mouseX, mouseY)) {
-            paint.cursor(CursorTypes.POINTING_HAND);
-        }
         frame(paint, buttonX, buttonY, triggerWidth, optionHeight, highlight);
         text(paint, summary, buttonX + gap, buttonY, triggerCaptionWidth(), optionHeight, TEXT);
         drawArrow(paint, buttonX + triggerWidth - arrowInset - arrowSlot / 2, buttonY + optionHeight / 2);
@@ -243,9 +239,6 @@ public final class Dropdown<T> extends SettingControl {
             if (multiple != null && clearY() < panelY + visibleHeight) {
                 boolean enabled = !multiple.get().isEmpty();
                 boolean hovered = expanded && mouseY < panelY + visibleHeight && hitClear(mouseX, mouseY);
-                if (enabled && hovered) {
-                    paint.cursor(CursorTypes.POINTING_HAND);
-                }
                 if (enabled && (hovered || (focused && focus == Focus.CLEAR))) {
                     frame(paint, clearX(), clearY(), clearWidth, clearHeight, true);
                 }
@@ -269,9 +262,6 @@ public final class Dropdown<T> extends SettingControl {
         float filterX = x + inset;
         float filterY = panelY() + inset;
         frame(paint, filterX, filterY, innerWidth(), optionHeight, focused || hovered);
-        if (hovered) {
-            paint.cursor(CursorTypes.IBEAM);
-        }
         if (filter.value().isEmpty() && !filter.composing()) {
             String placeholder = switch (registry.key().identifier().getPath()) {
                 case "block" -> "Filter blocks";
@@ -312,9 +302,6 @@ public final class Dropdown<T> extends SettingControl {
             boolean highlighted = expanded && mouseY < bottom
                     && hit(mouseX, mouseY, listX, rowY, contentWidth, optionHeight);
             boolean active = focused && focus == Focus.OPTION && i == activeRow;
-            if (highlighted) {
-                paint.cursor(CursorTypes.POINTING_HAND);
-            }
             if (highlighted || active || checked) {
                 paint.rect(listX, rowY, contentWidth, optionHeight, OPTION_HIGHLIGHT);
             }

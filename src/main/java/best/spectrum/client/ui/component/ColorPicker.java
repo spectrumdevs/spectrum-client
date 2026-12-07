@@ -11,7 +11,6 @@ import best.spectrum.client.module.setting.ColorSetting;
 import best.spectrum.client.util.color.Rgba;
 import best.spectrum.client.util.render.GuiCanvas;
 import best.spectrum.client.util.render.font.FontRenderer;
-import com.mojang.blaze3d.platform.cursor.CursorTypes;
 
 import java.util.EnumMap;
 
@@ -137,16 +136,6 @@ final class ColorPicker extends SettingControl {
         }
         ColorPickerValue shown = shown();
         boolean focused = context.focused(this);
-        Part hovered = partAt(mouseX, mouseY, false);
-        Part cursorPart = dragging == null ? hovered : dragging;
-        if (cursorPart != null && !cursorPart.isEditor()) {
-            paint.cursor(switch (cursorPart) {
-                case DISCLOSURE -> CursorTypes.POINTING_HAND;
-                case PLANE -> CursorTypes.CROSSHAIR;
-                case HUE -> CursorTypes.RESIZE_NS;
-                default -> CursorTypes.RESIZE_EW;
-            });
-        }
         drawDisclosure(paint, shown.rgba(), focused && focusedPart == Part.DISCLOSURE, mouseX, mouseY);
         if (expanded) {
             drawEditor(paint, Part.HEX, shown, mouseX, mouseY, true);

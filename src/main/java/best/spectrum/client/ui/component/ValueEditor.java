@@ -9,7 +9,6 @@ package best.spectrum.client.ui.component;
 
 import best.spectrum.client.util.render.GuiCanvas;
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import net.minecraft.client.input.KeyEvent;
 
 import java.util.Objects;
@@ -251,9 +250,6 @@ public final class ValueEditor {
             int feedback = SettingControl.mix(border, ERROR, invalid ? 1 : pulse);
             paint.rect(x, y, width, height, SettingControl.CONTROL);
             paint.outline(x, y, width, height, 0, Math.max(paint.pixel(), paint.snap(SettingControl.LINE)), feedback);
-        }
-        if (hovered) {
-            paint.cursor(CursorTypes.IBEAM);
         }
         if (editing) {
             buffer.draw(paint, x + PADDING, y, width - 2 * PADDING, height,

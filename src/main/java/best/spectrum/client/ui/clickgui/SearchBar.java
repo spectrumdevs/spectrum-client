@@ -14,7 +14,6 @@ import best.spectrum.client.util.render.GuiViewport;
 import best.spectrum.client.util.render.font.FontRenderer;
 import best.spectrum.client.util.render.font.FontRenderer.Weight;
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import net.minecraft.client.input.KeyEvent;
 
 final class SearchBar extends SettingControl {
@@ -105,11 +104,6 @@ final class SearchBar extends SettingControl {
                 auxiliarySize, Weight.REGULAR, CategoryPanel.INK);
         query.draw(paint, input.x(), input.y(), input.width(), input.height(), 0xfff0f5f8,
                 context.focused(this), textSize);
-        if (clearing) {
-            paint.cursor(CursorTypes.POINTING_HAND);
-        } else if (input.contains(mouseX, mouseY)) {
-            paint.cursor(CursorTypes.IBEAM);
-        }
     }
 
     @Override
