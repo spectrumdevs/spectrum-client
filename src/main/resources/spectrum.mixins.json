@@ -13,6 +13,7 @@
         "GuiRendererMixin",
         "KeyboardHandlerMixin",
         "LevelRendererMixin",
+        "LightmapRenderStateExtractorMixin",
         "LivingEntityMixin",
         "LocalPlayerMixin",
         "MinecraftMixin",
