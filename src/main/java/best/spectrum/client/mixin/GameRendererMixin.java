@@ -9,13 +9,22 @@ package best.spectrum.client.mixin;
 
 import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.RendererShutdownEvent;
+import best.spectrum.client.module.ModuleManager;
+import best.spectrum.client.module.impl.render.modules.ViewBobbing;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
 import best.spectrum.client.util.render.GuiCompositor;
 import best.spectrum.client.util.render.font.FontRenderer;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.state.level.CameraEntityRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.server.packs.resources.ResourceManager;
+import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -31,6 +40,46 @@ abstract class GameRendererMixin {
     private Minecraft minecraft;
     @Unique
     private GuiCompositor spectrum$clickGuiCompositor;
+
+    @ModifyExpressionValue(method = "renderLevel", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/renderer/state/OptionsRenderState;bobView:Z", opcode = Opcodes.GETFIELD))
+    private boolean spectrum$worldBobbing(boolean vanillaBobbing) {
+        final ViewBobbing viewBobbing = spectrum$viewBobbing();
+        return viewBobbing.applies(minecraft) ? viewBobbing.worldBobbing() : vanillaBobbing;
+    }
+
+    @ModifyExpressionValue(method = "renderItemInHand", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/renderer/state/OptionsRenderState;bobView:Z", opcode = Opcodes.GETFIELD))
+    private boolean spectrum$handBobbing(boolean vanillaBobbing) {
+        return spectrum$viewBobbing().applies(minecraft) || vanillaBobbing;
+    }
+
+    @WrapOperation(method = {"renderLevel", "renderItemInHand"}, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GameRenderer;bobView(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;)V"))
+    private void spectrum$scaledBobbing(GameRenderer renderer, CameraRenderState state, PoseStack pose,
+                                       Operation<Void> original) {
+        final ViewBobbing viewBobbing = spectrum$viewBobbing();
+        if (!viewBobbing.applies(minecraft)) {
+            original.call(renderer, state, pose);
+            return;
+        }
+        final CameraEntityRenderState entityState = state.entityRenderState;
+        final float previousBob = entityState.bob;
+        final float previousWalkDistance = entityState.backwardsInterpolatedWalkDistance;
+        entityState.bob = viewBobbing.bob(state.cameraEntityPartialTicks);
+        entityState.backwardsInterpolatedWalkDistance = viewBobbing.walkDistance(state.cameraEntityPartialTicks);
+        try {
+            original.call(renderer, state, pose);
+        } finally {
+            entityState.bob = previousBob;
+            entityState.backwardsInterpolatedWalkDistance = previousWalkDistance;
+        }
+    }
+
+    @Unique
+    private ViewBobbing spectrum$viewBobbing() {
+        return ModuleManager.getInstance().find(ViewBobbing.class).orElseThrow();
+    }
 
     @Inject(method = "render", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/render/GuiRenderer;endFrame()V", shift = At.Shift.AFTER))
