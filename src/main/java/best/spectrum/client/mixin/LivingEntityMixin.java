@@ -9,8 +9,13 @@ package best.spectrum.client.mixin;
 
 import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.JumpEvent;
+import best.spectrum.client.module.ModuleManager;
+import best.spectrum.client.module.impl.movement.modules.Flight;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -37,5 +42,15 @@ abstract class LivingEntityMixin {
         if ((Object) this instanceof LocalPlayer player) {
             EventManager.getInstance().post(new JumpEvent.Post(player));
         }
+    }
+
+    @WrapOperation(method = "aiStep", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/LivingEntity;travel(Lnet/minecraft/world/phys/Vec3;)V"))
+    private void spectrum$flightTravel(LivingEntity entity, Vec3 input, Operation<Void> original) {
+        if (entity instanceof LocalPlayer player
+                && ModuleManager.getInstance().find(Flight.class).orElseThrow().moveWithVelocity(player)) {
+            return;
+        }
+        original.call(entity, input);
     }
 }

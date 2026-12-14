@@ -10,6 +10,7 @@ package best.spectrum.client.mixin;
 import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.SendMovementPacketsEvent;
 import best.spectrum.client.module.ModuleManager;
+import best.spectrum.client.module.impl.movement.modules.Flight;
 import best.spectrum.client.module.impl.movement.modules.Sprint;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -20,6 +21,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.world.phys.Vec3;
+import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -50,6 +52,9 @@ abstract class LocalPlayerMixin {
         LocalPlayer player = (LocalPlayer) (Object) this;
         SendMovementPacketsEvent.Pre event = new SendMovementPacketsEvent.Pre(player);
         EventManager.getInstance().post(event);
+        if (!event.isCancelled()) {
+            spectrum$flight().applyAntiKick(event);
+        }
         if (event.isCancelled()) {
             ServerboundMovePlayerPacket.PosRot replacement = event.replacement();
             if (replacement != null) {
@@ -98,6 +103,9 @@ abstract class LocalPlayerMixin {
         SendMovementPacketsEvent.Pre event = new SendMovementPacketsEvent.Pre(player);
         EventManager.getInstance().post(event);
         if (!event.isCancelled()) {
+            spectrum$flight().applyAntiKick(event);
+        }
+        if (!event.isCancelled()) {
             original.call(connection, packet);
         } else if (event.replacement() != null) {
             original.call(connection, event.replacement());
@@ -110,7 +118,39 @@ abstract class LocalPlayerMixin {
             target = "Lnet/minecraft/world/entity/player/Input;sprint()Z"
     ))
     private boolean spectrum$requestSprint(boolean sprintPressed) {
-        return sprintPressed || ModuleManager.getInstance().find(Sprint.class).orElseThrow()
-                .requestsSprint((LocalPlayer) (Object) this);
+        if (!sprintPressed) {
+            ModuleManager.getInstance().find(Sprint.class).orElseThrow();
+        }
+        return true;
+    }
+
+    @ModifyExpressionValue(method = "aiStep", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/world/entity/player/Abilities;mayfly:Z", opcode = Opcodes.GETFIELD))
+    private boolean spectrum$preventFlightToggle(boolean mayFly) {
+        if (mayFly) {
+            spectrum$flight().controlsCreativeFlight((LocalPlayer) (Object) this);
+        }
+        return false;
+    }
+
+    @ModifyExpressionValue(method = "aiStep", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/player/LocalPlayer;onGround()Z", ordinal = 1))
+    private boolean spectrum$keepFlyingOnGround(boolean onGround) {
+        if (onGround) {
+            spectrum$flight().controlsCreativeFlight((LocalPlayer) (Object) this);
+        }
+        return false;
+    }
+
+    @ModifyExpressionValue(method = "aiStep", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/player/Abilities;getFlyingSpeed()F"))
+    private float spectrum$verticalFlightSpeed(float speed) {
+        final Flight flight = spectrum$flight();
+        return flight.controlsCreativeFlight((LocalPlayer) (Object) this) ? flight.verticalSpeed() : speed;
+    }
+
+    @Unique
+    private Flight spectrum$flight() {
+        return ModuleManager.getInstance().find(Flight.class).orElseThrow();
     }
 }
