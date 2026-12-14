@@ -541,7 +541,8 @@ public final class Dropdown<T> extends SettingControl {
 
     private String displayName(T value, String id) {
         if (registry == null) {
-            return humanize(id.toLowerCase(Locale.ROOT));
+            final String label = value.toString();
+            return label.equals(id) ? humanize(id.toLowerCase(Locale.ROOT)) : label;
         }
         return switch (value) {
             case Block block -> block.getName().getString();
