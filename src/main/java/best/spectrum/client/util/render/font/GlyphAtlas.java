@@ -7,6 +7,7 @@
 
 package best.spectrum.client.util.render.font;
 
+import best.spectrum.client.SpectrumClient;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.device.GpuDevice;
@@ -190,7 +191,8 @@ final class GlyphAtlas implements AutoCloseable {
             this.height = height;
             final GpuDevice device = RenderSystem.getDevice();
             final GpuSampler sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
-            texture = device.createTexture("Spectrum glyph atlas", GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING,
+            texture = device.createTexture(SpectrumClient.CAPITALIZED_MOD_ID + " glyph atlas",
+                    GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING,
                     GpuFormat.R8_UNORM, width, height, 1, 1);
             try {
                 view = device.createTextureView(texture);

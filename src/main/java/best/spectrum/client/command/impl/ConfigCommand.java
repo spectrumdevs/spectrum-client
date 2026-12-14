@@ -31,7 +31,7 @@ public final class ConfigCommand implements ClientCommand {
 
     @Override
     public String description() {
-        return "Manage saved Spectrum configs.";
+        return "Manage saved " + SpectrumClient.CAPITALIZED_MOD_ID + " configs.";
     }
 
     @Override

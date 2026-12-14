@@ -14,16 +14,21 @@ import org.slf4j.LoggerFactory;
 
 public final class SpectrumClient implements ClientModInitializer {
     public static final String MOD_ID = "spectrum";
+    public static final String CAPITALIZED_MOD_ID = Character.toUpperCase(MOD_ID.charAt(0)) + MOD_ID.substring(1);
     private static final String MOD_VERSION = FabricLoader.getInstance()
             .getModContainer(SpectrumClient.MOD_ID).orElseThrow().getMetadata().getVersion().getFriendlyString();
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+
+    public static String windowTitle() {
+        return CAPITALIZED_MOD_ID + " " + MOD_VERSION;
+    }
 
     @Override
     public void onInitializeClient() {
         long startTimeMillis = System.currentTimeMillis();
         SpectrumInitializer.init();
         LOGGER.info("{} Client {} initialized in {}ms.",
-                Character.toUpperCase(MOD_ID.charAt(0)) + MOD_ID.substring(1),
+                CAPITALIZED_MOD_ID,
                 MOD_VERSION,
                 System.currentTimeMillis() - startTimeMillis
         );

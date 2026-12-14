@@ -7,6 +7,7 @@
 
 package best.spectrum.client.util.render.image;
 
+import best.spectrum.client.SpectrumClient;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.device.GpuDevice;
@@ -34,7 +35,8 @@ public final class ImageRenderer implements AutoCloseable {
 
     // A previous decoder or DNS lookup can still be finishing after its renderer is closed.
     private static final ThreadPoolExecutor LOADER = new ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS,
-            new LinkedBlockingQueue<>(), Thread.ofPlatform().daemon().name("Spectrum image loader").factory());
+            new LinkedBlockingQueue<>(),
+            Thread.ofPlatform().daemon().name(SpectrumClient.CAPITALIZED_MOD_ID + " image loader").factory());
 
     private boolean closed;
     private String source = "";
@@ -139,7 +141,8 @@ public final class ImageRenderer implements AutoCloseable {
             throw new IllegalArgumentException("Image exceeds the GPU's texture size limit");
         }
 
-        texture = device.createTexture("Spectrum image", GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING,
+        texture = device.createTexture(SpectrumClient.CAPITALIZED_MOD_ID + " image",
+                GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING,
                 GpuFormat.RGBA8_UNORM, image.width(), image.height(), 1, 1);
         view = device.createTextureView(texture);
         pixels = MemoryUtil.memAlloc(image.width() * image.height() * Integer.BYTES).order(ByteOrder.BIG_ENDIAN);

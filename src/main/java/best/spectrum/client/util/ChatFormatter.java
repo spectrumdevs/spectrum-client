@@ -7,6 +7,7 @@
 
 package best.spectrum.client.util;
 
+import best.spectrum.client.SpectrumClient;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -53,7 +54,7 @@ public final class ChatFormatter {
             if (client.gui != null) {
                 client.gui.hud.getChat().addClientSystemMessage(Component.empty()
                         .append(Component.literal("[").withStyle(ChatFormatting.DARK_GRAY))
-                        .append(Component.literal("Spectrum").withStyle(ChatFormatting.AQUA))
+                        .append(Component.literal(SpectrumClient.CAPITALIZED_MOD_ID).withStyle(ChatFormatting.AQUA))
                         .append(Component.literal("] ").withStyle(ChatFormatting.DARK_GRAY))
                         .append(message));
             }

@@ -7,6 +7,7 @@
 
 package best.spectrum.client.util.render;
 
+import best.spectrum.client.SpectrumClient;
 import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.pipeline.RenderTarget;
@@ -36,7 +37,6 @@ import java.util.function.Supplier;
 
 final class BackdropBlur implements AutoCloseable {
     private static final int DOWNSAMPLE = 4;
-    // CSS blur specifies a Gaussian standard deviation in logical window pixels.
     private static final float SIGMA = 20;
     private static final BindGroupLayout BLUR_PARAMS = BindGroupLayout.builder()
             .withUniform("BlurParams", UniformType.UNIFORM_BUFFER).build();
@@ -54,18 +54,23 @@ final class BackdropBlur implements AutoCloseable {
         if (blurred == null || blurred.width != width || blurred.height != height
                 || blurred.getColorTexture().getFormat() != format) {
             close();
-            blurred = new TextureTarget("Spectrum ClickGUI backdrop", width, height, format, null);
-            horizontal = new TextureTarget("Spectrum ClickGUI blur scratch", width, height, format, null);
+            blurred = new TextureTarget(SpectrumClient.CAPITALIZED_MOD_ID + " ClickGUI backdrop",
+                    width, height, format, null);
+            horizontal = new TextureTarget(SpectrumClient.CAPITALIZED_MOD_ID + " ClickGUI blur scratch",
+                    width, height, format, null);
             backdropTexture = TextureSetup.singleTexture(blurred.getColorTextureView(), linear());
         }
 
         CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
         float sigmaPixels = SIGMA * pixelDensity;
         // The downsample pass captures the finished main color target before the first mask is submitted.
-        draw(encoder, () -> "Spectrum backdrop capture", REDUCE, source.getColorTextureView(), blurred, null);
-        draw(encoder, () -> "Spectrum backdrop horizontal", GAUSSIAN, blurred.getColorTextureView(), horizontal,
+        draw(encoder, () -> SpectrumClient.CAPITALIZED_MOD_ID + " backdrop capture", REDUCE,
+                source.getColorTextureView(), blurred, null);
+        draw(encoder, () -> SpectrumClient.CAPITALIZED_MOD_ID + " backdrop horizontal", GAUSSIAN,
+                blurred.getColorTextureView(), horizontal,
                 direction(encoder, 1f / width, 0, sigmaPixels * width / source.width));
-        draw(encoder, () -> "Spectrum backdrop vertical", GAUSSIAN, horizontal.getColorTextureView(), blurred,
+        draw(encoder, () -> SpectrumClient.CAPITALIZED_MOD_ID + " backdrop vertical", GAUSSIAN,
+                horizontal.getColorTextureView(), blurred,
                 direction(encoder, 0, 1f / height, sigmaPixels * height / source.height));
         return backdropTexture;
     }

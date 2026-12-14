@@ -7,6 +7,7 @@
 
 package best.spectrum.client.util.render.image;
 
+import best.spectrum.client.SpectrumClient;
 import com.google.common.net.InetAddresses;
 import io.netty.bootstrap.Bootstrap;
 import io.netty.channel.Channel;
@@ -61,7 +62,8 @@ final class RemoteImage {
     private static final int RESPONSE_TIMEOUT_SECONDS = 15;
     // Platform DNS lookups can outlive an interrupt. Keep at most one outstanding without tying up the image loader.
     private static final ThreadPoolExecutor DNS = new ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS,
-            new SynchronousQueue<>(), Thread.ofPlatform().daemon().name("Spectrum image DNS").factory());
+            new SynchronousQueue<>(),
+            Thread.ofPlatform().daemon().name(SpectrumClient.CAPITALIZED_MOD_ID + " image DNS").factory());
     private static final IpSubnetFilterRule GLOBAL_IPV6 = new IpSubnetFilterRule("2000::/3", IpFilterRuleType.ACCEPT);
     private static final List<IpSubnetFilterRule> SPECIAL_USE = Stream.of(
             "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
@@ -185,7 +187,7 @@ final class RemoteImage {
             final String target = uri.getRawQuery() == null ? path : path + "?" + uri.getRawQuery();
             final DefaultFullHttpRequest request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, target);
             request.headers().set(HttpHeaderNames.HOST, uri.getRawAuthority());
-            request.headers().set(HttpHeaderNames.USER_AGENT, "Spectrum-ImageESP/1.0");
+            request.headers().set(HttpHeaderNames.USER_AGENT, SpectrumClient.CAPITALIZED_MOD_ID + "-ImageESP/1.0");
             request.headers().set(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
             channel.writeAndFlush(request);
             return result.get(RESPONSE_TIMEOUT_SECONDS, TimeUnit.SECONDS);

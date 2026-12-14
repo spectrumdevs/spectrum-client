@@ -28,7 +28,7 @@ public final class ToggleCommand implements ClientCommand {
 
     @Override
     public String description() {
-        return "Toggle a Spectrum module.";
+        return "Toggle a " + SpectrumClient.CAPITALIZED_MOD_ID + " module.";
     }
 
     @Override
