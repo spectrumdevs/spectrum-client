@@ -8,5 +8,6 @@
 /.idea/scopes/*
 !/.idea/scopes/Java_Sources.xml
 /build/
+/bin/
 /run/
 /logs/

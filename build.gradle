@@ -56,4 +56,9 @@ jar {
     archiveBaseName = "${project.name}-${minecraft_version}"
     from('LICENSE')
 
+    doLast {
+        def latest = layout.buildDirectory.file('spectrum-client-latest.jar').get().asFile.toPath()
+        java.nio.file.Files.deleteIfExists(latest)
+        java.nio.file.Files.createSymbolicLink(latest, latest.parent.relativize(archiveFile.get().asFile.toPath()))
+    }
 }
