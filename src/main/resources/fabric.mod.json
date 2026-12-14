@@ -23,5 +23,8 @@
         "fabricloader": ">=${loader}",
         "minecraft": "${minecraft}",
         "java": ">=25"
+    },
+    "suggests": {
+        "viafabricplus": "*"
     }
 }

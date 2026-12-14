@@ -4,6 +4,9 @@ plugins {
 
 repositories {
     maven {
+        url = 'https://repo.viaversion.com'
+    }
+    maven {
         url = 'https://pkgs.dev.azure.com/djtheredstoner/DevAuth/_packaging/public/maven/v1'
         content {
             includeGroup 'me.djtheredstoner'
@@ -15,6 +18,8 @@ dependencies {
     minecraft "com.mojang:minecraft:${minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${loader_version}"
     localRuntime "me.djtheredstoner:DevAuth-fabric:${devauth_version}"
+    localRuntime "com.viaversion:viafabricplus:${viafabricplus_version}"
+    compileOnly "com.viaversion:viafabricplus-api:${viafabricplus_version}"
 }
 
 loom {
@@ -50,4 +55,5 @@ processResources {
 jar {
     archiveBaseName = "${project.name}-${minecraft_version}"
     from('LICENSE')
+
 }

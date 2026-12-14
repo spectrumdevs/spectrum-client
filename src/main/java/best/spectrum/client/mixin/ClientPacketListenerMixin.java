@@ -9,6 +9,7 @@ package best.spectrum.client.mixin;
 
 import best.spectrum.client.event.EntityDamageEvent;
 import best.spectrum.client.event.EventManager;
+import best.spectrum.client.event.IncomingPlayerTeleportEvent;
 import best.spectrum.client.event.IncomingVelocityEvent;
 import best.spectrum.client.event.TeleportEvent;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -18,6 +19,7 @@ import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.PositionMoveRotation;
@@ -32,6 +34,18 @@ import java.util.Set;
 
 @Mixin(ClientPacketListener.class)
 abstract class ClientPacketListenerMixin {
+    @Inject(method = "handleMovePlayer", at = @At(value = "INVOKE", shift = At.Shift.AFTER,
+            target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread("
+                    + "Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;"
+                    + "Lnet/minecraft/network/PacketProcessor;)V"), cancellable = true)
+    private void spectrum$incomingTeleport(ClientboundPlayerPositionPacket packet, CallbackInfo callback) {
+        IncomingPlayerTeleportEvent event = new IncomingPlayerTeleportEvent(packet);
+        EventManager.getInstance().post(event);
+        if (event.isCancelled()) {
+            callback.cancel();
+        }
+    }
+
     @WrapOperation(method = "handleSetEntityMotion", at = @At(
             value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;lerpMotion(Lnet/minecraft/world/phys/Vec3;)V"
     ))
