@@ -30,7 +30,7 @@ public final class Rotations extends Module {
             .description("Interpolate turns or display the latest direction sent to the server")
             .build();
     private final IntSetting smoothness = IntSetting.builder("smoothness")
-            .defaultValue(40).bounds(5, 200).step(1).unit("ms")
+            .defaultValue(100).bounds(5, 200).step(1).unit("ms")
             .visibleWhen(() -> mode.get() == Mode.SMOOTH)
             .description("Time to complete a turn")
             .build();
