@@ -75,6 +75,23 @@ class EventManagerTest {
     }
 
     @Test
+    void removalIsImmediateButNewRegistrationsWaitForTheNextDispatch() {
+        final Listener removed = new Listener(event -> calls.add("removed"));
+        final Listener added = new Listener(event -> calls.add("added"));
+        register(new Listener(event -> {
+            calls.add("first");
+            events.unregister(removed);
+            register(added);
+        }));
+        register(removed);
+
+        events.post(new Pulse());
+        assertEquals(List.of("first"), calls);
+        events.post(new Pulse());
+        assertEquals(List.of("first", "first", "added"), calls);
+    }
+
+    @Test
     void modulesOnlyReceiveEventsBetweenCompletedEnableAndDisable() {
         final Probe probe = new Probe();
         final ModuleManager modules = TestModules.create(new ModuleRegistry(ModuleCategory.MISC) {

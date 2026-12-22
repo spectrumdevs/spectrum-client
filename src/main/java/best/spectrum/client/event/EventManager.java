@@ -60,9 +60,10 @@ public final class EventManager {
 
         listeners.put(listener, handlers);
         for (final Handler handler : handlers) {
-            final List<Handler> ordered = handlersByEvent.computeIfAbsent(handler.eventType, ignored -> new ArrayList<>());
-            ordered.add(handler);
-            ordered.sort(Comparator.comparing(entry -> entry.phase));
+            final List<Handler> snapshot = new ArrayList<>(handlersByEvent.getOrDefault(handler.eventType, List.of()));
+            snapshot.add(handler);
+            snapshot.sort(Comparator.comparing(entry -> entry.phase));
+            handlersByEvent.put(handler.eventType, List.copyOf(snapshot));
         }
     }
 
@@ -72,11 +73,14 @@ public final class EventManager {
             return;
         }
         for (final Handler handler : handlers) {
+            // An in-progress dispatch still holds the previous snapshot.
             handler.registered = false;
-            List<Handler> eventHandlers = handlersByEvent.get(handler.eventType);
-            eventHandlers.remove(handler);
-            if (eventHandlers.isEmpty()) {
+            final List<Handler> snapshot = new ArrayList<>(handlersByEvent.get(handler.eventType));
+            snapshot.remove(handler);
+            if (snapshot.isEmpty()) {
                 handlersByEvent.remove(handler.eventType);
+            } else {
+                handlersByEvent.put(handler.eventType, List.copyOf(snapshot));
             }
         }
     }
@@ -86,7 +90,7 @@ public final class EventManager {
         if (handlers == null) {
             return;
         }
-        for (final Handler handler : List.copyOf(handlers)) {
+        for (final Handler handler : handlers) {
             if (!handler.registered || (handler.listener instanceof Module module && !module.isEligibleForEvents())) {
                 continue;
             }
