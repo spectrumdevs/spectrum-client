@@ -16,7 +16,7 @@ public final class MovementRegistry extends ModuleRegistry {
     public MovementRegistry() {
         super(ModuleCategory.MOVEMENT);
 
-        register(new Flight());
+        register(Flight::new);
         register(new Sprint());
     }
 }

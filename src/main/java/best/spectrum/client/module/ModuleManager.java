@@ -9,6 +9,7 @@ package best.spectrum.client.module;
 
 import best.spectrum.client.SpectrumClient;
 import best.spectrum.client.config.ConfigManager;
+import best.spectrum.client.event.EventManager;
 import best.spectrum.client.module.impl.client.ClientRegistry;
 import best.spectrum.client.module.impl.combat.CombatRegistry;
 import best.spectrum.client.module.impl.exploit.ExploitRegistry;
@@ -24,33 +25,38 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Supplier;
 
 public final class ModuleManager {
     private static final Logger LOGGER = LoggerFactory.getLogger(SpectrumClient.MOD_ID);
     private static final List<ModuleCategory> CATEGORIES = List.of(ModuleCategory.values());
     private static volatile ModuleManager instance;
 
-    private final List<Module> modules;
+    private final Map<Module, Supplier<? extends Module>> factories = new HashMap<>();
+    private List<Module> modules;
     private final Map<ModuleCategory, List<Module>> byCategory;
     private final Map<String, Module> byId;
     private final Map<Class<? extends Module>, Module> byClass;
 
     ModuleManager(ModuleRegistry... registries) {
-        Map<ModuleCategory, List<Module>> categoryModules = new EnumMap<>(ModuleCategory.class);
-        for (ModuleRegistry registry : registries) {
+        final Map<ModuleCategory, List<Module>> categoryModules = new EnumMap<>(ModuleCategory.class);
+        for (final ModuleRegistry registry : registries) {
             if (categoryModules.putIfAbsent(registry.category(), registry.modules()) != null) {
                 throw new IllegalArgumentException("Duplicate registry for " + registry.category());
             }
+            factories.putAll(registry.factories());
         }
 
-        List<Module> ordered = new ArrayList<>();
-        Map<String, Module> ids = new HashMap<>();
-        Map<Class<? extends Module>, Module> classes = new HashMap<>();
-        for (ModuleCategory category : CATEGORIES) {
-            for (Module module : categoryModules.getOrDefault(category, List.of())) {
+        final Map<String, Module> ids = new LinkedHashMap<>();
+        final Map<Class<? extends Module>, Module> classes = new HashMap<>();
+        for (final ModuleCategory category : CATEGORIES) {
+            for (final Module module : categoryModules.getOrDefault(category, List.of())) {
                 if (ids.putIfAbsent(module.id(), module) != null) {
                     throw new IllegalArgumentException("Duplicate module ID: " + module.id());
                 }
@@ -58,13 +64,12 @@ public final class ModuleManager {
                     throw new IllegalArgumentException("Duplicate module class: " + module.getClass().getName());
                 }
                 module.validateRegistration();
-                ordered.add(module);
             }
         }
         categoryModules.forEach((category, entries) -> entries.forEach(module -> module.register(category)));
-        modules = List.copyOf(ordered);
-        byCategory = Map.copyOf(categoryModules);
-        byId = Map.copyOf(ids);
+        modules = List.copyOf(ids.values());
+        byCategory = categoryModules;
+        byId = ids;
         byClass = Map.copyOf(classes);
     }
 
@@ -77,7 +82,7 @@ public final class ModuleManager {
     }
 
     public static ModuleManager getInstance() {
-        ModuleManager current = instance;
+        final ModuleManager current = instance;
         if (current == null) {
             throw new IllegalStateException("Module manager has not been initialized");
         }
@@ -102,6 +107,91 @@ public final class ModuleManager {
 
     public <M extends Module> Optional<M> find(Class<M> type) {
         return Optional.ofNullable(type.cast(byClass.get(type)));
+    }
+
+    public boolean canClone(Module source) {
+        return byId.get(source.id()) == source && factories.containsKey(source.original());
+    }
+
+    public Module createClone(Module source) {
+        final Set<Integer> numbers = new HashSet<>();
+        for (final Module clone : modules(ModuleCategory.CLONE)) {
+            if (clone.original() == source.original()) {
+                numbers.add(clone.cloneNumber());
+            }
+        }
+        int number = 1;
+        while (numbers.contains(number)) {
+            number++;
+        }
+        return createClone(source, number);
+    }
+
+    public Module createClone(Module source, int number) {
+        if (!canClone(source)) {
+            throw new IllegalArgumentException("Module cannot be cloned: " + source.id());
+        }
+        final Module clone = factories.get(source.original()).get();
+        clone.identifyClone(source.original(), number);
+        return clone;
+    }
+
+    public void addClone(Module clone) {
+        validateClone(clone);
+        if (byId.containsKey(clone.id())) {
+            throw new IllegalArgumentException("Duplicate module ID: " + clone.id());
+        }
+        registerClone(clone);
+        refreshModules();
+    }
+
+    public void removeClone(Module clone) {
+        requireRegistered(clone);
+        if (!clone.isClone()) {
+            throw new IllegalArgumentException("Cannot remove a built-in module: " + clone.id());
+        }
+        unregisterClone(clone);
+        refreshModules();
+    }
+
+    public void replaceClones(List<Module> replacements) {
+        final Set<String> ids = new HashSet<>();
+        for (final Module clone : replacements) {
+            validateClone(clone);
+            final Module existing = byId.get(clone.id());
+            if ((existing != null && !existing.isClone()) || !ids.add(clone.id())) {
+                throw new IllegalArgumentException("Duplicate module ID: " + clone.id());
+            }
+        }
+        try {
+            modules(ModuleCategory.CLONE).forEach(this::unregisterClone);
+            replacements.forEach(this::registerClone);
+        } finally {
+            refreshModules();
+        }
+    }
+
+    private void validateClone(Module clone) {
+        if (!clone.isClone() || !canClone(clone.original())) {
+            throw new IllegalArgumentException("Invalid module clone: " + clone.id());
+        }
+        clone.validateRegistration();
+    }
+
+    private void registerClone(Module clone) {
+        clone.register(ModuleCategory.CLONE);
+        byId.put(clone.id(), clone);
+    }
+
+    private void unregisterClone(Module clone) {
+        setEnabled(clone, false);
+        EventManager.getInstance().unregister(clone);
+        byId.remove(clone.id());
+    }
+
+    private void refreshModules() {
+        modules = List.copyOf(byId.values());
+        byCategory.put(ModuleCategory.CLONE, modules.stream().filter(Module::isClone).toList());
     }
 
     public void toggle(Module module) {
@@ -151,7 +241,7 @@ public final class ModuleManager {
     }
 
     private void requireRegistered(Module module) {
-        if (byClass.get(module.getClass()) != module) {
+        if (byId.get(module.id()) != module) {
             throw new IllegalArgumentException("Module is not registered with this manager: " + module.id());
         }
     }

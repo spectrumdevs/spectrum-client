@@ -9,6 +9,7 @@ package best.spectrum.client.module;
 
 import best.spectrum.client.event.EventManager;
 import best.spectrum.client.module.input.Keybind;
+import best.spectrum.client.module.setting.KeybindSetting;
 import best.spectrum.client.module.setting.Setting;
 import best.spectrum.client.module.setting.SettingGroup;
 
@@ -30,8 +31,10 @@ public abstract class Module {
     private static final Pattern ACRONYM_BOUNDARY = Pattern.compile("([A-Z])([A-Z][a-z])");
     private static final Pattern WORD_BOUNDARY = Pattern.compile("([a-z0-9])([A-Z])");
 
-    private final String name;
-    private final String id;
+    private String name;
+    private String id;
+    private Module original = this;
+    private int cloneNumber;
     private final String description;
     private final Capability capability;
     private final boolean enabledByDefault;
@@ -39,7 +42,7 @@ public abstract class Module {
     private final SettingGroup.Builder render = SettingGroup.builder("render");
     private List<SettingGroup> groups = new ArrayList<>();
     private ModuleCategory category;
-    private Keybind keybind = Keybind.UNBOUND;
+    private final KeybindSetting keybind = KeybindSetting.builder("bind").build();
     private boolean enabled;
     private boolean transitioning;
 
@@ -96,6 +99,28 @@ public abstract class Module {
         return id;
     }
 
+    public final boolean isClone() {
+        return original != this;
+    }
+
+    public final Module original() {
+        return original;
+    }
+
+    public final int cloneNumber() {
+        return cloneNumber;
+    }
+
+    final void identifyClone(Module source, int number) {
+        if (category != null || isClone() || source.getClass() != getClass() || number < 1) {
+            throw new IllegalArgumentException("Invalid module clone: " + id);
+        }
+        original = source;
+        cloneNumber = number;
+        id = source.id() + "-" + number;
+        name = source.name() + " #" + number;
+    }
+
     public final String description() {
         return description;
     }
@@ -131,10 +156,14 @@ public abstract class Module {
     }
 
     public final boolean enabledByDefault() {
-        return enabledByDefault;
+        return !isClone() && enabledByDefault;
     }
 
     public final Keybind keybind() {
+        return keybind.get();
+    }
+
+    public final KeybindSetting keybindSetting() {
         return keybind;
     }
 
@@ -200,7 +229,7 @@ public abstract class Module {
 
     final void setKeybind(Keybind keybind) {
         requireToggleable();
-        this.keybind = Objects.requireNonNull(keybind);
+        this.keybind.set(keybind);
     }
 
     private void requireToggleable() {

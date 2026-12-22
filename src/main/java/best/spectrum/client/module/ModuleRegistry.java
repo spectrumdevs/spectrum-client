@@ -8,12 +8,16 @@
 package best.spectrum.client.module;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 public abstract class ModuleRegistry {
     private final ModuleCategory category;
     private final List<Module> modules = new ArrayList<>();
+    private final Map<Module, Supplier<? extends Module>> factories = new HashMap<>();
 
     protected ModuleRegistry(ModuleCategory category) {
         this.category = Objects.requireNonNull(category);
@@ -21,6 +25,16 @@ public abstract class ModuleRegistry {
 
     protected final void register(Module module) {
         modules.add(Objects.requireNonNull(module));
+    }
+
+    protected final void register(Supplier<? extends Module> factory) {
+        final Module module = factory.get();
+        register(module);
+        factories.put(module, factory);
+    }
+
+    final Map<Module, Supplier<? extends Module>> factories() {
+        return Map.copyOf(factories);
     }
 
     final ModuleCategory category() {

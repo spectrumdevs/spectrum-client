@@ -17,8 +17,8 @@ public final class RenderRegistry extends ModuleRegistry {
     public RenderRegistry() {
         super(ModuleCategory.RENDER);
 
-        register(new Fullbright());
-        register(new ImageESP());
-        register(new ViewBobbing());
+        register(Fullbright::new);
+        register(ImageESP::new);
+        register(ViewBobbing::new);
     }
 }

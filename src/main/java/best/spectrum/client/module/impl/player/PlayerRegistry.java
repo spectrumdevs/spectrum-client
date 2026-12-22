@@ -15,6 +15,6 @@ public final class PlayerRegistry extends ModuleRegistry {
     public PlayerRegistry() {
         super(ModuleCategory.PLAYER);
 
-        register(new Velocity());
+        register(Velocity::new);
     }
 }

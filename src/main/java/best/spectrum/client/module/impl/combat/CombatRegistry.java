@@ -15,6 +15,6 @@ public final class CombatRegistry extends ModuleRegistry {
     public CombatRegistry() {
         super(ModuleCategory.COMBAT);
 
-        register(new SpearKill());
+        register(SpearKill::new);
     }
 }

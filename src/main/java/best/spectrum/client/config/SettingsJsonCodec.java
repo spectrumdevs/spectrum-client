@@ -84,7 +84,7 @@ final class SettingsJsonCodec {
         };
     }
 
-    static JsonElement encodeKeybind(Keybind bind) {
+    private static JsonElement encodeKeybind(Keybind bind) {
         if (!bind.isBound()) {
             return JsonNull.INSTANCE;
         }

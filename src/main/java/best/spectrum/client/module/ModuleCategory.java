@@ -14,5 +14,6 @@ public enum ModuleCategory {
     RENDER,
     EXPLOIT,
     MISC,
-    CLIENT
+    CLIENT,
+    CLONE
 }

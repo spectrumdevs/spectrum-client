@@ -88,7 +88,7 @@ final class ModuleProfileCodec {
             final JsonObject entry = new JsonObject();
             if (module.isToggleable()) {
                 entry.addProperty("enabled", module.isEnabled());
-                entry.add("keybind", SettingsJsonCodec.encodeKeybind(module.keybind()));
+                entry.add("keybind", SettingsJsonCodec.encode(module.keybindSetting()));
             }
             entry.add("settings", encodeSettings(module));
             encoded.add(module.id(), entry);
