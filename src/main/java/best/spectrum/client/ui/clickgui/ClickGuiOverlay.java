@@ -580,6 +580,7 @@ public final class ClickGuiOverlay {
                     }
                     if (row.row().expanded) {
                         for (GroupLayout group : row.groups()) {
+                            if (!group.group().isVisible()) continue;
                             if (row.settings().overlaps(group.title())) {
                                 targets.add(new FocusTarget(panel, group.group(),
                                         group.title().y() + group.title().height() / 2));
@@ -587,7 +588,8 @@ public final class ClickGuiOverlay {
                             if (group.group().folded) continue;
                             final Rect visible = row.settings().intersect(group.body());
                             for (ControlLayout item : group.controls()) {
-                                if (item.control().focusable() && visible.overlaps(item.bounds())) {
+                                if (item.control().isVisible() && item.control().focusable()
+                                        && visible.overlaps(item.bounds())) {
                                     targets.add(new FocusTarget(panel, item.control(), item.control().focusY()));
                                 }
                             }
@@ -955,6 +957,9 @@ public final class ClickGuiOverlay {
                     config.rememberClickGuiState(snapshot());
                 }
                 config.saveAfterSettingChange(owner);
+                if (!needle.isEmpty()) {
+                    panelOf(row).filter(needle);
+                }
             }
         }
 

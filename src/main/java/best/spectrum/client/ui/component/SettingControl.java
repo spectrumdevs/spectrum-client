@@ -20,6 +20,7 @@ import best.spectrum.client.module.setting.RegistrySetting;
 import best.spectrum.client.module.setting.Setting;
 import best.spectrum.client.module.setting.TextSetting;
 import best.spectrum.client.util.animation.AnimationManager;
+import best.spectrum.client.util.animation.AnimationManager.Motion;
 import best.spectrum.client.util.render.GuiCanvas;
 import best.spectrum.client.util.render.font.FontRenderer;
 import net.minecraft.client.input.KeyEvent;
@@ -38,6 +39,8 @@ public abstract class SettingControl {
     protected static final float TEXT_SIZE = 11;
 
     private final Setting<?> setting;
+    private final Object visibilityChannel = new Object();
+    private float visibility = 1;
     protected float x;
     protected float y;
     protected float width;
@@ -71,6 +74,14 @@ public abstract class SettingControl {
 
     public final boolean isVisible() {
         return setting == null || setting.isVisible();
+    }
+
+    public final void sampleVisibility(Context context, boolean visible) {
+        visibility = context.animations().animate(visibilityChannel, visible, Motion.REVEAL);
+    }
+
+    public final float visibility() {
+        return visibility;
     }
 
     public final void layout(float x, float y, float width) {

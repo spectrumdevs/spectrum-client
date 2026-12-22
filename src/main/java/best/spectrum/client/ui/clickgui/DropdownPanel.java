@@ -195,37 +195,34 @@ class DropdownPanel {
         float inset = view.snap(10);
         x += inset;
         width = Math.max(0, width - 2 * inset);
-        y += frame + view.snap(8);
+        float precedingVisibility = 0;
         for (final Group group : row.groups) {
-            if (!group.definition.isVisible()) continue;
-            final List<SettingControl> present = group.controls.stream()
-                    .filter(SettingControl::isVisible).toList();
-            if (present.isEmpty()) {
-                continue;
-            }
-            if (!groups.isEmpty()) {
-                y += view.snap(10);
-            }
-            float titleHeight = view.snap(12.5f);
-            final Rect title = new Rect(x, y, width, titleHeight);
-            // Align the glyph with the controls and leave room for its focus outline.
-            final Rect chevron = new Rect(title.right() - view.snap(12), y, view.snap(16), titleHeight);
-            y = title.bottom();
+            if (group.visibility <= 0) continue;
+            final float gap = Mth.lerp(precedingVisibility, frame + view.snap(8), view.snap(10));
+            precedingVisibility = Math.max(precedingVisibility, group.visibility);
+            y += view.snap(gap * group.visibility);
+            final float titleHeight = view.snap(12.5f);
+            final float bodyTop = y + titleHeight;
             final List<ControlLayout> controls = new ArrayList<>();
-            float controlY = y + view.snap(4);
-            if (!group.folded || group.reveal > 0) {
-                for (SettingControl control : present) {
+            float controlY = bodyTop + view.snap(4 * group.visibility);
+            if (group.reveal > 0) {
+                for (final SettingControl control : group.controls) {
+                    if (control.visibility() <= 0) continue;
                     control.layout(x, controlY, width);
-                    float height = Math.max(0, view.snap(control.height()));
+                    final float height = Math.max(0, view.snap(control.height() * control.visibility()));
                     controls.add(new ControlLayout(control, new Rect(x, controlY, width, height)));
                     controlY += height;
                 }
             }
-            final Rect body = new Rect(x, y, width, view.snap((controlY - y) * group.reveal));
+            // Reveal the group from the top, keeping the title intact until the body has closed.
+            final float height = view.snap(titleHeight * group.visibility + (controlY - bodyTop) * group.reveal);
+            final Rect title = new Rect(x, y, width, Math.min(titleHeight, height));
+            final Rect chevron = new Rect(title.right() - view.snap(12), y, view.snap(16), title.height());
+            final Rect body = new Rect(x, title.bottom(), width, height - title.height());
             groups.add(new GroupLayout(group, title, chevron, body, controls));
             y = body.bottom();
         }
-        return groups.isEmpty() ? 0 : view.snap(y + frame + view.snap(9) - start);
+        return view.snap(y - start + (frame + view.snap(9)) * precedingVisibility);
     }
 
     Rect bounds() {
@@ -442,14 +439,21 @@ class DropdownPanel {
             final Rect clip = settings.intersect(list);
             for (GroupLayout group : item.groups()) {
                 if (clip.overlaps(group.title())) {
-                    drawDivider(paint, group, keyboardFocus == group.group());
+                    final Rect title = group.title();
+                    try (final GuiCanvas.Clip titleClip = group.group().visibility < 1
+                            ? paint.clip(settings.x(), title.y(), settings.width(), title.height()) : null) {
+                        drawDivider(paint, group, keyboardFocus == group.group());
+                    }
                 }
                 final Rect body = clip.intersect(group.body());
                 if (body.height() <= 0) continue;
                 try (final GuiCanvas.Clip groupClip = paint.clip(body.x(), body.y(), body.width(), body.height())) {
                     for (ControlLayout layout : group.controls()) {
-                        if (body.overlaps(layout.bounds())) {
-                            boolean hover = layout == hovered;
+                        final Rect bounds = layout.bounds();
+                        if (!body.overlaps(bounds)) continue;
+                        final boolean hover = layout == hovered;
+                        try (final GuiCanvas.Clip controlClip = layout.control().visibility() < 1
+                                ? paint.clip(bounds.x(), bounds.y(), bounds.width(), bounds.height()) : null) {
                             layout.control().draw(paint, context, hover ? mouseX : -1, hover ? mouseY : -1);
                         }
                     }
@@ -589,6 +593,8 @@ class DropdownPanel {
         private final String id;
         private final String title;
         private final List<SettingControl> controls;
+        private final Object visibilityChannel = new Object();
+        private float visibility;
         private float reveal;
 
         private Group(Row row, String id, SettingGroup settings, List<SettingControl> controls, boolean folded) {
@@ -605,14 +611,21 @@ class DropdownPanel {
         }
 
         private void sample(SettingControl.Context context) {
-            reveal = context.animations().animate(this, !folded, Motion.REVEAL);
-            if (!folded || reveal > 0) {
-                for (SettingControl control : controls) {
-                    if (control.isVisible()) {
-                        control.sample(context);
-                    }
+            final boolean enabled = definition.isVisible();
+            reveal = context.animations().animate(this, enabled && !folded, Motion.REVEAL);
+            boolean hasContent = false;
+            for (final SettingControl control : controls) {
+                // Keep the last child layout while the entire group folds away.
+                if (enabled) {
+                    final boolean visible = control.isVisible();
+                    hasContent |= visible;
+                    control.sampleVisibility(context, visible);
+                }
+                if (reveal > 0 && control.visibility() > 0) {
+                    control.sample(context);
                 }
             }
+            visibility = context.animations().animate(visibilityChannel, hasContent, Motion.REVEAL);
         }
     }
 
@@ -668,9 +681,10 @@ class DropdownPanel {
             if (name.contains(needle) || searchId.contains(needle)) return 2;
             if (description.contains(needle)) return 3;
             for (final Group group : groups) {
+                if (!group.isVisible()) continue;
                 for (final Setting<?> setting : group.definition.settings()) {
-                    if (searchKey(setting.displayName()).contains(needle)
-                            || searchKey(setting.description().orElse("")).contains(needle)) return 3;
+                    if (setting.isVisible() && (searchKey(setting.displayName()).contains(needle)
+                            || searchKey(setting.description().orElse("")).contains(needle))) return 3;
                 }
             }
             return 4;
