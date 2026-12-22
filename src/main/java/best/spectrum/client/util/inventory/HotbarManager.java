@@ -54,6 +54,12 @@ public final class HotbarManager {
 
     /** Normal switches last until release. Silent switches are confined to the synchronous action. */
     public boolean use(Module module, Inventory inventory, int slot, Mode mode, boolean swapBack, BooleanSupplier action) {
+        return use(module, inventory, slot, mode, swapBack, () -> false, action);
+    }
+
+    /** A multi-tick action can defer the server's swap back until the next vanilla slot sync. */
+    public boolean use(Module module, Inventory inventory, int slot, Mode mode, boolean swapBack,
+                       BooleanSupplier keepServerSlot, BooleanSupplier action) {
         if (busy || !Inventory.isHotbarSlot(slot) && slot != Inventory.SLOT_OFFHAND) return false;
         final int before = inventory.getSelectedSlot();
         if (held != null && (held.inventory() != inventory || held.selected() != before)) {
@@ -63,16 +69,20 @@ public final class HotbarManager {
 
         busy = true;
         boolean success = false;
+        boolean deferSync = false;
         try {
             if (slot != Inventory.SLOT_OFFHAND) {
                 inventory.setSelectedSlot(slot);
             }
             success = action.getAsBoolean();
+            deferSync = success && mode == Mode.SILENT && keepServerSlot.getAsBoolean();
             return success;
         } finally {
             busy = false;
             if (slot != Inventory.SLOT_OFFHAND && inventory.getSelectedSlot() == slot) {
-                if (!success || mode == Mode.SILENT) {
+                if (deferSync) {
+                    inventory.setSelectedSlot(before);
+                } else if (!success || mode == Mode.SILENT) {
                     restore(inventory, before);
                 } else if (swapBack) {
                     held = new Selection(module, inventory, held == null ? before : held.original(), slot);

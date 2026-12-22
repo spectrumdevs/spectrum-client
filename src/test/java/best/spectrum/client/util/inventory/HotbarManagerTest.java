@@ -88,6 +88,19 @@ class HotbarManagerTest {
     }
 
     @Test
+    void deferredSilentSwapRestoresTheLocalSlotEvenIfTheContinuationCheckFails() {
+        inventory.setSelectedSlot(4);
+        assertTrue(hotbar.use(first, inventory, 2, Mode.SILENT, false, () -> true,
+                () -> inventory.getSelectedSlot() == 2));
+        assertEquals(4, inventory.getSelectedSlot());
+
+        assertThrows(IllegalStateException.class, () -> hotbar.use(second, inventory, 1, Mode.SILENT, false, () -> {
+            throw new IllegalStateException();
+        }, () -> true));
+        assertEquals(4, inventory.getSelectedSlot());
+    }
+
+    @Test
     void silentActionsAndFailuresNeverLeaveTheTemporarySlotSelected() {
         inventory.setSelectedSlot(4);
         assertTrue(hotbar.use(first, inventory, 3, Mode.SILENT, false, () -> inventory.getSelectedSlot() == 3));

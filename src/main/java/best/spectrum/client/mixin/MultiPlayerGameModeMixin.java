@@ -10,18 +10,50 @@ package best.spectrum.client.mixin;
 import best.spectrum.client.event.AttackEvent;
 import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.UseItemEvent;
+import best.spectrum.client.module.ModuleManager;
+import best.spectrum.client.module.impl.player.modules.AutoTool;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(MultiPlayerGameMode.class)
 abstract class MultiPlayerGameModeMixin {
+    @Shadow private boolean isDestroying;
+
+    @WrapWithCondition(method = "tick", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;ensureHasSentCarriedItem()V"))
+    private boolean spectrum$syncHotbar(MultiPlayerGameMode gameMode) {
+        if (!gameMode.isDestroying()) return true;
+        final AutoTool autoTool = ModuleManager.getInstance().active(AutoTool.class).orElse(null);
+        return autoTool == null || !autoTool.keepTool(Minecraft.getInstance());
+    }
+
+    @WrapMethod(method = "continueDestroyBlock")
+    private boolean spectrum$continueMining(BlockPos pos, Direction direction, Operation<Boolean> original) {
+        // Between blocks vanilla counts down the delay, then calls startDestroyBlock itself.
+        if (!isDestroying) return original.call(pos, direction);
+        return spectrum$mine(pos, direction, original);
+    }
+
+    @WrapMethod(method = "startDestroyBlock")
+    private boolean spectrum$mine(BlockPos pos, Direction direction, Operation<Boolean> original) {
+        final AutoTool autoTool = ModuleManager.getInstance().active(AutoTool.class).orElse(null);
+        if (autoTool == null) return original.call(pos, direction);
+        return autoTool.mine(Minecraft.getInstance(), pos, () -> original.call(pos, direction));
+    }
+
     @WrapMethod(method = "attack")
     private void spectrum$attack(Player player, Entity target, Operation<Void> original) {
         if (!(player instanceof LocalPlayer localPlayer)) {
