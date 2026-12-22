@@ -60,19 +60,11 @@ public final class SpearKill extends Module {
     public SpearKill() {
         super("SpearKill", "Automatically charges at players with a spear");
 
-        SpearKillVanilla.Options options = new SpearKillVanilla.Options(
+        final SpearKillVanilla.Options options = new SpearKillVanilla.Options(
                 this::isEnabled, players, hostiles, range, fov, speed, returnToStart);
         vanilla = new SpearKillVanilla(options);
 
-        // TODO: Create a default General group instead of having to declare it manually.
-        addGroup(SettingGroup.builder("general")
-                .add(mode)
-                .add(range)
-                .add(speed)
-                .add(fov)
-                .add(returnToStart)
-                .build()
-        );
+        addSettings(mode, range, speed, fov, returnToStart);
         addGroup(SettingGroup.builder("targets")
                 .add(players)
                 .add(hostiles)

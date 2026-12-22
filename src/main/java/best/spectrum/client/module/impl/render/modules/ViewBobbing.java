@@ -16,7 +16,6 @@ import best.spectrum.client.module.impl.movement.modules.Flight;
 import best.spectrum.client.module.setting.BooleanSetting;
 import best.spectrum.client.module.setting.EnumSetting;
 import best.spectrum.client.module.setting.FloatSetting;
-import best.spectrum.client.module.setting.SettingGroup;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
@@ -50,11 +49,8 @@ public final class ViewBobbing extends Module {
 
     public ViewBobbing() {
         super("ViewBobbing", "Apply view bobbing while moving");
-        addGroup(SettingGroup.builder("general")
-                .add(when)
-                .add(strength)
-                .add(worldBobbing)
-                .build());
+        addSettings(when);
+        addRenderSettings(strength, worldBobbing);
     }
 
     @Subscribe

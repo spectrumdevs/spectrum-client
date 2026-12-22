@@ -49,6 +49,10 @@ public final class SettingGroup {
             return this;
         }
 
+        public boolean isEmpty() {
+            return settings.isEmpty();
+        }
+
         public SettingGroup build() {
             return new SettingGroup(this);
         }

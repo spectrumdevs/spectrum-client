@@ -17,7 +17,6 @@ import best.spectrum.client.module.Module;
 import best.spectrum.client.module.setting.BooleanSetting;
 import best.spectrum.client.module.setting.EnumSetting;
 import best.spectrum.client.module.setting.FloatSetting;
-import best.spectrum.client.module.setting.SettingGroup;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
@@ -74,13 +73,7 @@ public final class Flight extends Module {
 
     public Flight() {
         super("Flight", "Various ways of flying around");
-        addGroup(SettingGroup.builder("general")
-                .add(mode)
-                .add(horizontal)
-                .add(vertical)
-                .add(cancelVelocity)
-                .add(antiKick)
-                .build());
+        addSettings(mode, horizontal, vertical, cancelVelocity, antiKick);
     }
 
     @Subscribe

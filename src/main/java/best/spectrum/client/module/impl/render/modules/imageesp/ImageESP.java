@@ -12,7 +12,6 @@ import best.spectrum.client.event.RendererShutdownEvent;
 import best.spectrum.client.event.Subscribe;
 import best.spectrum.client.module.Module;
 import best.spectrum.client.module.setting.BooleanSetting;
-import best.spectrum.client.module.setting.SettingGroup;
 import best.spectrum.client.module.setting.TextSetting;
 import best.spectrum.client.util.ChatFormatter;
 import best.spectrum.client.util.render.image.ImageRenderer;
@@ -40,10 +39,8 @@ public final class ImageESP extends Module {
 
     public ImageESP() {
         super("ImageESP", "Overlays an image on other players");
-        addGroup(SettingGroup.builder("general")
-                .add(source)
-                .add(stretch)
-                .build());
+        addSettings(source);
+        addRenderSettings(stretch);
     }
 
     @Override

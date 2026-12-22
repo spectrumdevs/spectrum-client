@@ -106,7 +106,7 @@ public abstract sealed class Setting<T> permits BooleanSetting, NumberSetting, T
     }
 
     public abstract static class Builder<T, B extends Builder<T, B>> {
-        private final SettingName name;
+        private SettingName name;
         private String description;
         private BooleanSupplier visibleWhen = () -> true;
         private Predicate<? super T> validator = value -> true;
@@ -119,6 +119,11 @@ public abstract sealed class Setting<T> permits BooleanSetting, NumberSetting, T
 
         public final B defaultValue(T value) {
             defaultValue = value;
+            return self();
+        }
+
+        public final B displayName(String label) {
+            name = new SettingName(name.id(), Objects.requireNonNull(label));
             return self();
         }
 

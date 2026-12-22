@@ -35,6 +35,8 @@ public abstract class Module {
     private final String description;
     private final Capability capability;
     private final boolean enabledByDefault;
+    private final SettingGroup.Builder general = SettingGroup.builder("general");
+    private final SettingGroup.Builder render = SettingGroup.builder("render");
     private List<SettingGroup> groups = new ArrayList<>();
     private ModuleCategory category;
     private Keybind keybind = Keybind.UNBOUND;
@@ -65,11 +67,25 @@ public abstract class Module {
         this.enabledByDefault = enabledByDefault;
     }
 
+    protected final void addSettings(Setting<?>... settings) {
+        requireUnregisteredSettings();
+        List.of(settings).forEach(general::add);
+    }
+
+    protected final void addRenderSettings(Setting<?>... settings) {
+        requireUnregisteredSettings();
+        List.of(settings).forEach(render::add);
+    }
+
     protected final void addGroup(SettingGroup group) {
+        requireUnregisteredSettings();
+        groups.add(Objects.requireNonNull(group));
+    }
+
+    private void requireUnregisteredSettings() {
         if (category != null) {
             throw new IllegalStateException("Module settings are already registered: " + id);
         }
-        groups.add(Objects.requireNonNull(group));
     }
 
     public final String name() {
@@ -89,7 +105,17 @@ public abstract class Module {
     }
 
     public final List<SettingGroup> groups() {
-        return List.copyOf(groups);
+        if (category != null) return groups;
+
+        final List<SettingGroup> ordered = new ArrayList<>();
+        if (!general.isEmpty()) {
+            ordered.add(general.build());
+        }
+        if (!render.isEmpty()) {
+            ordered.add(render.build());
+        }
+        ordered.addAll(groups);
+        return List.copyOf(ordered);
     }
 
     public final boolean isEnabled() {
@@ -124,7 +150,7 @@ public abstract class Module {
         }
         Set<String> groupIds = new HashSet<>();
         Set<String> settingIds = new HashSet<>();
-        for (SettingGroup group : groups) {
+        for (SettingGroup group : groups()) {
             if (!groupIds.add(group.id())) {
                 throw new IllegalArgumentException("Duplicate setting group " + group.id() + " in " + id);
             }
@@ -140,7 +166,7 @@ public abstract class Module {
         if (isToggleable()) {
             EventManager.getInstance().register(this);
         }
-        groups = List.copyOf(groups);
+        groups = groups();
         this.category = category;
     }
 
