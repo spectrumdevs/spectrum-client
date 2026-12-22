@@ -91,12 +91,12 @@ record Clutch(BlockPos landing, BlockPos target, Vec3 point, @Nullable Direction
 
         // A new support needs another airborne tick to target its side with the ladder.
         if (player.getY() + velocity.y <= cell.getY()) return approach;
-        final int support = slot(player, null);
-        if (support < 0) return approach;
-        final Item block = player.getInventory().getItem(support).getItem();
         for (final Direction side : Direction.Plane.HORIZONTAL) {
             final BlockPos wall = cell.relative(side);
             if (!player.level().getBlockState(wall).canBeReplaced()) continue;
+            final int support = supportSlot(player, wall, side.getOpposite());
+            if (support < 0) continue;
+            final Item block = player.getInventory().getItem(support).getItem();
             final Clutch backing = against(player, cell, wall, Direction.DOWN, block, support, range, manual);
             if (backing != null && backing.clearApproach(player)) return backing;
         }
@@ -141,14 +141,36 @@ record Clutch(BlockPos landing, BlockPos target, Vec3 point, @Nullable Direction
         return cell;
     }
 
-    private static int slot(LocalPlayer player, @Nullable Item item) {
+    private static int slot(LocalPlayer player, Item item) {
+        return HotbarManager.find(player.getInventory(),
+                stack -> stack.is(item) && !player.getCooldowns().isOnCooldown(stack), true);
+    }
+
+    private static int supportSlot(LocalPlayer player, BlockPos wall, Direction facing) {
         return HotbarManager.find(player.getInventory(), stack -> {
             if (player.getCooldowns().isOnCooldown(stack)) return false;
-            if (item != null) return stack.is(item);
             if (!(stack.getItem() instanceof BlockItem block) || block.getBlock() instanceof FallingBlock) return false;
             final BlockState state = block.getBlock().defaultBlockState();
-            return !state.hasBlockEntity() && state.isCollisionShapeFullBlock(player.level(), player.blockPosition());
+            return !state.hasBlockEntity() && state.getMenuProvider(player.level(), wall) == null
+                    && state.isCollisionShapeFullBlock(player.level(), wall)
+                    && state.isFaceSturdy(player.level(), wall, facing);
         }, true);
+    }
+
+    @Nullable Direction supportFace(BlockGetter world) {
+        if (!(item instanceof BlockItem) || landing.equals(target) || !world.getBlockState(landing).canBeReplaced())
+            return null;
+        final Direction facing = ladderFacing();
+        return facing != null && world.getBlockState(target).isFaceSturdy(world, target, facing) ? facing : null;
+    }
+
+    @Nullable Clutch ladderAfterSupport(LocalPlayer player, double range, boolean manual) {
+        final Direction facing = supportFace(player.level());
+        if (facing == null || player.getY() < landing.getY()) return null;
+
+        final int ladder = slot(player, Items.LADDER);
+        if (ladder < 0) return null;
+        return against(player, landing, landing, facing.getOpposite(), Items.LADDER, ladder, range, manual);
     }
 
     private static @Nullable Clutch bucket(LocalPlayer player, BlockPos cell, Item item, double range, boolean manual) {
@@ -190,7 +212,10 @@ record Clutch(BlockPos landing, BlockPos target, Vec3 point, @Nullable Direction
         } else {
             // Look perpendicular to the wall so steering along it doesn't drift into the ladder.
             final Vec3 edge = center.relative(side, 0.501);
-            end = new Vec3(side.getStepX() == 0 ? x : edge.x, center.y + 0.45, side.getStepZ() == 0 ? z : edge.z);
+            final Vec3 face = new Vec3(side.getStepX() == 0 ? x : edge.x, center.y, side.getStepZ() == 0 ? z : edge.z);
+            // A ray grazing the top can switch faces as the player's eye height changes.
+            end = item == Items.LADDER && player.level().isEmptyBlock(target) && eye.closerThan(face, range)
+                    ? face : face.add(0, 0.45, 0);
         }
         final BlockHitResult hit = player.level().clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE,
                 ClipContext.Fluid.NONE, player));

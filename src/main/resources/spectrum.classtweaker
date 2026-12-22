@@ -7,6 +7,7 @@ accessible method net/minecraft/client/gui/Font getGlyphSource (Lnet/minecraft/n
 accessible method net/minecraft/client/player/LocalPlayer pick (Lnet/minecraft/world/entity/Entity;DDF)Lnet/minecraft/world/phys/HitResult;
 accessible field net/minecraft/world/entity/Display$TextDisplay clientDisplayCache Lnet/minecraft/world/entity/Display$TextDisplay$CachedInfo;
 accessible field net/minecraft/world/entity/LivingEntity noJumpDelay I
+accessible method net/minecraft/world/item/Item getPlayerPOVHitResult (Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/ClipContext$Fluid;)Lnet/minecraft/world/phys/BlockHitResult;
 accessible class net/minecraft/client/renderer/feature/TextFeatureRenderer$GlyphRenderer
 accessible field net/minecraft/client/renderer/feature/TextFeatureRenderer$GlyphRenderer displayMode Lnet/minecraft/client/gui/Font$DisplayMode;
 

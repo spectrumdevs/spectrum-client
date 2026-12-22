@@ -20,6 +20,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -51,6 +52,20 @@ class ClutchTest {
         final Vec3 velocity = new Vec3(-0.2, -2.7, 0.15);
         assertEquals(new BlockPos(-1, 1, 1), Clutch.landing(floor, new Vec3(0.5, 12, 0.6), velocity, 0));
         assertNull(Clutch.landing(floor, new Vec3(0.5, 50, 0.6), velocity, 0));
+    }
+
+    @Test
+    void followsThePlacedSupportWhenMomentumProjectsPastIt() {
+        final BlockPos cell = new BlockPos(1, 1, 0);
+        final BlockPos wall = cell.north();
+        final Clutch support = new Clutch(cell, wall, Vec3.atBottomCenterOf(wall), Direction.UP, Items.STONE, 1);
+        final Floor floor = new Floor(Blocks.AIR.defaultBlockState(), wall);
+        final Vec3 feet = new Vec3(1.07, 2.485, 0.58);
+        final Vec3 velocity = new Vec3(0.25, -1.78, 0);
+        assertEquals(cell.east(), Clutch.landing(floor, feet, velocity, 0));
+        assertEquals(Direction.SOUTH, support.supportFace(floor));
+        assertNull(support.supportFace(new Floor(Blocks.AIR.defaultBlockState())));
+        assertNull(support.supportFace(new Floor(Blocks.STONE.defaultBlockState(), wall)));
     }
 
     @Test
@@ -128,9 +143,14 @@ class ClutchTest {
         assertFalse(pickup.matches(floor));
     }
 
-    private record Floor(BlockState surface) implements BlockGetter {
+    private record Floor(BlockState surface, @Nullable BlockPos wall) implements BlockGetter {
+        Floor(BlockState surface) {
+            this(surface, null);
+        }
+
         @Override
         public BlockState getBlockState(BlockPos pos) {
+            if (pos.equals(wall)) return Blocks.STONE.defaultBlockState();
             return switch (pos.getY()) {
                 case 0 -> Blocks.STONE.defaultBlockState();
                 case 1 -> surface;

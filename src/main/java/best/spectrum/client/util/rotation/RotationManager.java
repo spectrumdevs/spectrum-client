@@ -103,6 +103,13 @@ public final class RotationManager {
         return active != null && active.owner() == owner;
     }
 
+    public void retargetAfterMovement(Module owner, Rotation target, boolean hasMovementInput) {
+        if (!owns(owner) || !isSilent(active)) return;
+        // Vanilla already applied directional input using this yaw. Pitch can still follow the new eye position.
+        final Rotation rotation = hasMovementInput ? new Rotation(active.rotation().yaw(), target.pitch()) : target;
+        active = new Request(owner, rotation, active.mode(), active.priority(), active.movementFix(), active.lockMouse());
+    }
+
     public void release(Module owner) {
         if (owns(owner)) {
             resolve(null);

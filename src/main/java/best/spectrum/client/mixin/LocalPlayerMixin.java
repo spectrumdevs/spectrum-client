@@ -98,10 +98,11 @@ abstract class LocalPlayerMixin {
             lastHorizontalCollision = player.horizontalCollision;
             spectrum$lastReplacementPosition = null;
         } else {
-            // Use-item and teleport packets can change the server direction outside vanilla's movement cache.
+            // Correct a stale cache without hiding a look change that vanilla would send with movement.
             final RotationManager rotations = RotationManager.getInstance();
             final Rotation sent = rotations.lastSent();
-            if (rotations.resolved() != null && sent != null) {
+            if (sent != null && yRotLast == rotations.movementYaw(player, player.getYRot())
+                    && xRotLast == rotations.movementPitch(player, player.getXRot())) {
                 yRotLast = sent.yaw();
                 xRotLast = sent.pitch();
             }

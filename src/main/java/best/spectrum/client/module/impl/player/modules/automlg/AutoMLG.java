@@ -10,9 +10,11 @@ package best.spectrum.client.module.impl.player.modules.automlg;
 import best.spectrum.client.event.EventPhase;
 import best.spectrum.client.event.PostHotbarInputEvent;
 import best.spectrum.client.event.RotationRequestEvent;
+import best.spectrum.client.event.SendMovementPacketsEvent;
 import best.spectrum.client.event.Subscribe;
 import best.spectrum.client.event.TeleportEvent;
 import best.spectrum.client.event.WorldChangeEvent;
+import best.spectrum.client.mixin.KeyMappingAccessor;
 import best.spectrum.client.module.Module;
 import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.setting.BooleanSetting;
@@ -34,10 +36,12 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -87,6 +91,7 @@ public final class AutoMLG extends Module {
             .build();
 
     private @Nullable Clutch plan;
+    private @Nullable Clutch support;
     private @Nullable Clutch placed;
     private int placedAt;
 
@@ -97,6 +102,14 @@ public final class AutoMLG extends Module {
 
     public static boolean isCatching() {
         return ModuleManager.getInstance().active(AutoMLG.class).filter(mlg -> mlg.plan != null).isPresent();
+    }
+
+    public boolean keepSupportSlot(Minecraft minecraft) {
+        // The ladder click will sync its own slot. Hand swaps and drops need the original slot first.
+        return support != null && swap.get() == Mode.SILENT && canUse(minecraft, minecraft.player)
+                && support.supportFace(minecraft.level) != null
+                && ((KeyMappingAccessor) minecraft.options.keySwapOffhand).spectrum$pendingClicks() == 0
+                && ((KeyMappingAccessor) minecraft.options.keyDrop).spectrum$pendingClicks() == 0;
     }
 
     public static Input movementInput(ClientInput source, Input original) {
@@ -119,6 +132,7 @@ public final class AutoMLG extends Module {
         }
 
         plan = nextAction(event.player());
+        support = null;
         if (plan == null) {
             HotbarManager.getInstance().release(this);
         } else if (rotation.get() == Aim.SILENT) {
@@ -138,7 +152,26 @@ public final class AutoMLG extends Module {
                 || player.isInPowderSnow || player.onClimbable() || player.hasEffect(MobEffects.SLOW_FALLING)
                 || player.hasEffect(MobEffects.LEVITATION)) return null;
 
+        // A fresh momentum projection can move to a different cell between the two clicks.
+        if (support != null && types.get().contains(Type.LADDER)) {
+            final Clutch ladder = support.ladderAfterSupport(player, range.get(), rotation.get() == Aim.NONE);
+            if (ladder != null && ladder.clearApproach(player)) return ladder;
+        }
         return Clutch.find(player, types.get(), minimumFallHeight.get(), range.get(), rotation.get() == Aim.NONE);
+    }
+
+    @Subscribe
+    private void onSendMovement(SendMovementPacketsEvent.Pre event) {
+        final RotationManager rotations = RotationManager.getInstance();
+        final LocalPlayer player = event.player();
+        if (!rotations.owns(this) || !canUse(Minecraft.getInstance(), player)) return;
+
+        // The next click uses this packet's eye position and may target a support we just placed.
+        final Clutch next = nextAction(player);
+        if (next != null && next != placed) {
+            final boolean hasMovementInput = player.xxa != 0 || player.zza != 0;
+            rotations.retargetAfterMovement(this, next.rotation(player), hasMovementInput);
+        }
     }
 
     private static boolean canUse(Minecraft minecraft, LocalPlayer player) {
@@ -160,9 +193,15 @@ public final class AutoMLG extends Module {
         final RotationManager rotations = RotationManager.getInstance();
         if (plan == null || plan == placed || !hasAim(rotations) || !canUse(minecraft, player)) return;
 
-        if (!tryUse(minecraft, plan, rotations.resolved())) return;
+        // UseItemOn carries no angles. Only the last sent direction is available to the server.
+        final boolean silent = rotation.get() == Aim.SILENT;
+        final Rotation aim = silent ? rotations.lastSent() : null;
+        if (silent && aim == null) return;
+        if (!tryUse(minecraft, plan, aim)) return;
 
-        if (plan.item() == Items.BUCKET) {
+        if (plan.supportFace(minecraft.level) != null) {
+            support = plan;
+        } else if (plan.item() == Items.BUCKET) {
             placed = null;
         } else if (plan.present(player)) {
             placed = plan;
@@ -182,7 +221,8 @@ public final class AutoMLG extends Module {
 
         final InteractionHand hand = action.slot() == Inventory.SLOT_OFFHAND
                 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-        return HotbarManager.getInstance().use(this, inventory, action.slot(), swap.get(), swapBack.get(),
+        // Let vanilla restore the server slot on its next carried-item sync.
+        return HotbarManager.getInstance().use(this, inventory, action.slot(), swap.get(), swapBack.get(), () -> true,
                 () -> use(minecraft, action, hand, stack, aim));
     }
 
@@ -205,20 +245,20 @@ public final class AutoMLG extends Module {
 
     private boolean interact(Minecraft minecraft, Clutch action, InteractionHand hand, ItemStack stack) {
         final LocalPlayer player = minecraft.player;
-        final HitResult ray;
-        if (stack.getItem() instanceof BlockItem) {
-            ray = LocalPlayer.pick(player, range.get(), player.entityInteractionRange(), 1F);
-        } else {
-            ray = stack.is(Items.BUCKET) ? player.pick(player.blockInteractionRange(), 1F, true)
-                    : player.raycastHitResult(1F, player);
-        }
-        // Match the vanilla server's one-block allowance to the clicked block's bounding box.
-        if (!(ray instanceof BlockHitResult hit) || !action.matches(hit)
-                || !player.isWithinBlockInteractionRange(hit.getBlockPos(), 1)
-                || !minecraft.level.getWorldBorder().isWithinBounds(hit.getBlockPos())) return false;
+        final HitResult ray = stack.getItem() instanceof BlockItem
+                ? LocalPlayer.pick(player, range.get(), player.entityInteractionRange(), 1F)
+                : player.raycastHitResult(1F, player);
+        if (!(ray instanceof BlockHitResult hit) || hit.isWorldBorderHit()) return false;
 
-        final SwingAnimation swing = stack.getInteractAnimation();
-        final InteractionResult result;
+        // An empty bucket picks up the source, but the normal crosshair can hit the block behind it.
+        final boolean collecting = stack.is(Items.BUCKET);
+        final BlockHitResult target = collecting
+                ? Item.getPlayerPOVHitResult(minecraft.level, player, ClipContext.Fluid.SOURCE_ONLY) : hit;
+        // The server checks the clicked block's bounding box with a one-block allowance.
+        if (!action.matches(target) || !player.isWithinBlockInteractionRange(target.getBlockPos(), 1)
+                || !minecraft.level.getWorldBorder().isWithinBounds(target.getBlockPos())) return false;
+        if (!collecting && !player.getEyePosition().closerThan(hit.getLocation(), range.get())) return false;
+
         if (stack.getItem() instanceof BlockItem block) {
             final BlockPlaceContext context = new BlockPlaceContext(player, hand, stack, hit);
             if (!context.canPlace() || !context.getClickedPos().equals(action.target())) return false;
@@ -227,8 +267,14 @@ public final class AutoMLG extends Module {
                     || !state.canSurvive(minecraft.level, action.target())
                     || !minecraft.level.isUnobstructed(state, action.target(), CollisionContext.placementContext(player)))
                 return false;
+        }
+
+        final SwingAnimation swing = stack.getInteractAnimation();
+        InteractionResult result = InteractionResult.PASS;
+        if (hit.getType() == HitResult.Type.BLOCK) {
             result = minecraft.gameMode.useItemOn(player, hand, hit);
-        } else {
+        }
+        if (result instanceof InteractionResult.Pass && !stack.isEmpty()) {
             result = minecraft.gameMode.useItem(player, hand);
         }
         if (!(result instanceof InteractionResult.Success success)) return false;
@@ -258,6 +304,7 @@ public final class AutoMLG extends Module {
 
     private void reset() {
         plan = null;
+        support = null;
         placed = null;
         RotationManager.getInstance().release(this);
         HotbarManager.getInstance().release(this);
