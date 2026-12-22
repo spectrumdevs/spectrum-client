@@ -88,10 +88,17 @@ public final class AnimationManager {
     }
 
     public float animate(Object key, boolean target, Motion motion, float initial) {
-        float destination = target ? 1f : 0f;
+        return animate(key, target ? 1f : 0f, motion, Math.clamp(initial, 0f, 1f));
+    }
+
+    public float animate(Object key, float target, Motion motion) {
+        return animate(key, target, motion, target);
+    }
+
+    private float animate(Object key, float destination, Motion motion, float initial) {
         Transition transition = transitions.get(key);
         if (transition == null) {
-            float start = animationsEnabled ? Math.clamp(initial, 0f, 1f) : destination;
+            float start = animationsEnabled ? initial : destination;
             transitions.put(key, new Transition(start, destination, frameNanos, motion));
             return start;
         }
