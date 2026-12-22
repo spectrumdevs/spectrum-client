@@ -57,7 +57,8 @@ public final class HudWidget {
         minHeight = measuredHeight = height = builder.height;
         home = placement = new Placement(builder.visible, builder.region, Flow.COLUMN, 0, 0);
         this.content = content;
-        settings = Stream.concat(Stream.<Setting<?>>of(scale, backdrop), content.settings().stream()).toList();
+        final Stream<Setting<?>> common = builder.backdrop ? Stream.of(scale, backdrop) : Stream.of(scale);
+        settings = Stream.concat(common, content.settings().stream()).toList();
     }
 
     public static Builder builder(String id, String name) {
@@ -104,7 +105,7 @@ public final class HudWidget {
         return content.screenCenter() != null;
     }
 
-    boolean tiled() {
+    public boolean tiled() {
         return active() && placement.region() != Region.FREE && !isCentered();
     }
 
@@ -116,7 +117,7 @@ public final class HudWidget {
         return settings;
     }
 
-    private float scaleFactor() {
+    float scaleFactor() {
         return scale.get() / 100f;
     }
 
@@ -244,6 +245,7 @@ public final class HudWidget {
         private final String name;
         private Region region = Region.TOP_LEFT;
         private boolean visible = true;
+        private boolean backdrop = true;
         private float width;
         private float height;
 
@@ -259,6 +261,11 @@ public final class HudWidget {
 
         public Builder disabledByDefault() {
             visible = false;
+            return this;
+        }
+
+        public Builder withoutBackdrop() {
+            backdrop = false;
             return this;
         }
 

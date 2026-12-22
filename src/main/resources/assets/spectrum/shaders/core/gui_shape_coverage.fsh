@@ -3,6 +3,10 @@
 
 #include <minecraft:dynamictransforms.glsl>
 
+#ifdef TEXTURED
+uniform sampler2D Sampler0;
+#endif
+
 layout(location = 0) in vec2 localPosition;
 layout(location = 1) flat in vec4 vertexColor;
 layout(location = 2) flat in vec4 dimensions;
@@ -37,5 +41,9 @@ void main() {
     }
 
     fragColor = vertexColor * ColorModulator;
+#ifdef TEXTURED
+    vec2 uv = 0.5 + vec2(0.5, -0.5) * localPosition / halfSize;
+    fragColor.rgb *= texture(Sampler0, uv).rgb;
+#endif
     fragColor.a *= alpha;
 }

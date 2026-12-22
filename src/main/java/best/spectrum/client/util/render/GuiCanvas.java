@@ -21,6 +21,7 @@ import net.minecraft.client.renderer.pipeline.variant.GuiRenderPipelineVariant;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix3x2f;
+import org.joml.Matrix3x2fStack;
 import org.joml.Matrix3x2fc;
 
 import java.util.function.Supplier;
@@ -106,6 +107,17 @@ public final class GuiCanvas {
 
     public void roundedRect(float x, float y, float width, float height, float radius, int corners, int color) {
         shapes.roundedQuad(x, y, width, height, radius, corners, faded(color));
+    }
+
+    public void roundedTexture(float x, float y, float width, float height, float radius, TextureSetup texture,
+                               boolean mirror) {
+        final Matrix3x2fStack pose = graphics.pose();
+        pose.pushMatrix().translate(mirror ? x + width : x, y).scale(mirror ? -1 : 1, 1);
+        try {
+            shapes.roundedTexture(width, height, radius, texture, faded(0xffffffff));
+        } finally {
+            pose.popMatrix();
+        }
     }
 
     public void outline(float x, float y, float width, float height, float radius, float stroke, int color) {

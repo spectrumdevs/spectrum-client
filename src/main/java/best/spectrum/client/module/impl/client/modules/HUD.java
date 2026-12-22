@@ -9,6 +9,7 @@ package best.spectrum.client.module.impl.client.modules;
 
 import best.spectrum.client.compat.HudIntegrations;
 import best.spectrum.client.config.ConfigManager;
+import best.spectrum.client.event.FrameStartEvent;
 import best.spectrum.client.event.HudRenderEvent;
 import best.spectrum.client.event.InGameOverlayRenderEvent;
 import best.spectrum.client.event.ServerTimeEvent;
@@ -25,6 +26,7 @@ import best.spectrum.client.ui.clickgui.screen.ClickGuiScreen;
 import best.spectrum.client.ui.hud.HudLayout;
 import best.spectrum.client.ui.hud.HudWidget;
 import best.spectrum.client.ui.hud.LogoWidget;
+import best.spectrum.client.ui.hud.RearViewWidget;
 import best.spectrum.client.util.ServerTickRate;
 import best.spectrum.client.util.render.GuiCanvas;
 import best.spectrum.client.util.render.GuiViewport;
@@ -89,6 +91,7 @@ public final class HUD extends Module {
             .build();
     private final ServerTickRate tickRate = new ServerTickRate();
     private final PlayerRenderer player = new PlayerRenderer();
+    private final RearViewWidget rearView = new RearViewWidget();
     private final HudLayout layout;
 
     public HUD() {
@@ -102,6 +105,7 @@ public final class HUD extends Module {
                 player.draw(canvas.graphics(), x, y, x + width, y + height)));
         widgets.add(HudWidget.builder("coordinates", "Coordinates").at(HudLayout.Region.BOTTOM_RIGHT)
                 .text("XYZ", HUD::coordinates));
+        widgets.add(rearView.widget());
         layout = new HudLayout(widgets);
 
         addGroup(SettingGroup.builder("appearance")
@@ -142,6 +146,15 @@ public final class HUD extends Module {
         } finally {
             graphics.pose().popMatrix();
         }
+    }
+
+    @Subscribe
+    private void onFrameStart(FrameStartEvent event) {
+        final Minecraft client = event.client();
+        if (client.level == null || !rearView.widget().placement().visible() || isHidden(client)) return;
+        if (hideIn.get().contains(HideIn.F1) && client.gui.hud.isHidden()) return;
+
+        rearView.request(viewport(client.getWindow()));
     }
 
     @Subscribe

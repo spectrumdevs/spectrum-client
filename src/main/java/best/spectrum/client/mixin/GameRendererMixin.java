@@ -14,10 +14,13 @@ import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.impl.render.modules.ViewBobbing;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
 import best.spectrum.client.util.render.GuiCompositor;
+import best.spectrum.client.util.render.RearViewRenderer;
 import best.spectrum.client.util.render.font.FontRenderer;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
@@ -44,7 +47,14 @@ abstract class GameRendererMixin {
 
     @Inject(method = "extract", at = @At("HEAD"))
     private void spectrum$frameStart(CallbackInfo ci) {
+        RearViewRenderer.INSTANCE.beginFrame();
         EventManager.getInstance().post(new FrameStartEvent(minecraft));
+    }
+
+    @ModifyReturnValue(method = "mainRenderTarget", at = @At("RETURN"))
+    private RenderTarget spectrum$rearTarget(RenderTarget target) {
+        final RearViewRenderer rear = RearViewRenderer.INSTANCE;
+        return rear.isRendering() ? rear.target() : target;
     }
 
     @ModifyExpressionValue(method = "renderLevel", at = @At(value = "FIELD",
@@ -118,6 +128,7 @@ abstract class GameRendererMixin {
 
     @Unique
     private void spectrum$closeCompositor() {
+        RearViewRenderer.INSTANCE.close();
         if (spectrum$clickGuiCompositor != null) {
             spectrum$clickGuiCompositor.close();
             spectrum$clickGuiCompositor = null;
