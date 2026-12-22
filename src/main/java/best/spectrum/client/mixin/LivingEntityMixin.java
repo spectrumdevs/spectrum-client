@@ -10,6 +10,8 @@ package best.spectrum.client.mixin;
 import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.JumpEvent;
 import best.spectrum.client.event.PlayerTravelEvent;
+import best.spectrum.client.util.rotation.RotationManager;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.player.LocalPlayer;
@@ -22,6 +24,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LivingEntity.class)
 abstract class LivingEntityMixin {
+    @ModifyExpressionValue(method = "jumpFromGround", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/LivingEntity;getYRot()F"))
+    private float spectrum$sprintJumpYaw(float yaw) {
+        return (Object) this instanceof LocalPlayer player ? RotationManager.getInstance().movementYaw(player, yaw) : yaw;
+    }
+
     @Inject(method = "jumpFromGround", at = @At(
             value = "INVOKE",
             target = "Lnet/minecraft/world/entity/LivingEntity;getDeltaMovement()Lnet/minecraft/world/phys/Vec3;"

@@ -15,6 +15,7 @@ import best.spectrum.client.event.TickEvent;
 import best.spectrum.client.event.WorldChangeEvent;
 import best.spectrum.client.module.input.BindCapture;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
+import best.spectrum.client.util.rotation.RotationManager;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.Minecraft;
@@ -37,9 +38,14 @@ public abstract class MinecraftMixin {
 
     @Inject(method = "tick", at = @At("HEAD"))
     private void spectrum$preTick(CallbackInfo callback) {
-        Minecraft minecraft = (Minecraft) (Object) this;
+        final Minecraft minecraft = (Minecraft) (Object) this;
         ClickGuiController.update(minecraft);
         EventManager.getInstance().post(new TickEvent.Pre(minecraft));
+    }
+
+    @Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;pick(F)V"))
+    private void spectrum$resolveRotations(CallbackInfo callback) {
+        RotationManager.getInstance().update((Minecraft) (Object) this);
     }
 
     @Inject(method = "tick", at = @At("RETURN"))
@@ -77,6 +83,7 @@ public abstract class MinecraftMixin {
         original.call(minecraft, level);
         ClientLevel current = minecraft.level;
         if (previous != current) {
+            RotationManager.getInstance().reset();
             ClickGuiController.resetBaseGesture();
             EventManager.getInstance().post(new WorldChangeEvent(previous, current));
         }

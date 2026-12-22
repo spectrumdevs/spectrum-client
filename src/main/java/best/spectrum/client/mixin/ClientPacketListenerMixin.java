@@ -13,6 +13,7 @@ import best.spectrum.client.event.IncomingPlayerTeleportEvent;
 import best.spectrum.client.event.IncomingVelocityEvent;
 import best.spectrum.client.event.PlayerAbilitiesUpdatedEvent;
 import best.spectrum.client.event.TeleportEvent;
+import best.spectrum.client.util.rotation.RotationManager;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Share;
@@ -49,7 +50,24 @@ abstract class ClientPacketListenerMixin {
         EventManager.getInstance().post(event);
         if (event.isCancelled()) {
             callback.cancel();
+        } else {
+            RotationManager.getInstance().reset();
         }
+    }
+
+    @Inject(method = {"handleRotatePlayer", "handleRespawn"}, at = @At(value = "INVOKE", shift = At.Shift.AFTER,
+            target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread("
+                    + "Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;"
+                    + "Lnet/minecraft/network/PacketProcessor;)V"), require = 2)
+    private void spectrum$resetRotation(CallbackInfo callback) {
+        RotationManager.getInstance().reset();
+    }
+
+    @Inject(method = "handleLookAt", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/player/LocalPlayer;lookAt("
+                    + "Lnet/minecraft/commands/arguments/EntityAnchorArgument$Anchor;Lnet/minecraft/world/phys/Vec3;)V"))
+    private void spectrum$resetLookAt(CallbackInfo callback) {
+        RotationManager.getInstance().reset();
     }
 
     @WrapOperation(method = "handleSetEntityMotion", at = @At(

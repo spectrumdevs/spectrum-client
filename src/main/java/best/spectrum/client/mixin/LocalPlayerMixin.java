@@ -11,6 +11,8 @@ import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.SendMovementPacketsEvent;
 import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.impl.movement.modules.Flight;
+import best.spectrum.client.util.rotation.Rotation;
+import best.spectrum.client.util.rotation.RotationManager;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -44,6 +46,18 @@ abstract class LocalPlayerMixin {
 
     @Unique private Vec3 spectrum$lastReplacementPosition;
 
+    @ModifyExpressionValue(method = {"sendPosition", "sendChanges"}, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/player/LocalPlayer;getYRot()F"), require = 2)
+    private float spectrum$movementYaw(float yaw) {
+        return RotationManager.getInstance().movementYaw((LocalPlayer) (Object) this, yaw);
+    }
+
+    @ModifyExpressionValue(method = {"sendPosition", "sendChanges"}, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/player/LocalPlayer;getXRot()F"), require = 2)
+    private float spectrum$movementPitch(float pitch) {
+        return RotationManager.getInstance().movementPitch((LocalPlayer) (Object) this, pitch);
+    }
+
     @Inject(method = "sendPosition", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/player/LocalPlayer;sendIsSprintingIfNeeded()V", shift = At.Shift.AFTER),
             cancellable = true)
@@ -59,25 +73,35 @@ abstract class LocalPlayerMixin {
                         replacement.getY(player.getY()), replacement.getZ(player.getZ()));
             }
         } else if (spectrum$lastReplacementPosition != null) {
+            final RotationManager rotations = RotationManager.getInstance();
+            final float yaw = rotations.movementYaw(player, player.getYRot());
+            final float pitch = rotations.movementPitch(player, player.getXRot());
             // Relative to the replacement, the whole pose may have changed even if the player stood still.
             if (player.position().distanceToSqr(spectrum$lastReplacementPosition) > 81D) {
                 for (int i = 0; i < 2; i++) {
-                    player.connection.getConnection().send(new ServerboundMovePlayerPacket.Rot(player.getYRot(), player.getXRot(),
+                    player.connection.getConnection().send(new ServerboundMovePlayerPacket.Rot(yaw, pitch,
                             player.onGround(), player.horizontalCollision), null, false);
                 }
             }
-            player.connection.send(new ServerboundMovePlayerPacket.PosRot(player.position(), player.getYRot(),
-                    player.getXRot(), player.onGround(), player.horizontalCollision));
+            player.connection.send(new ServerboundMovePlayerPacket.PosRot(player.position(), yaw, pitch,
+                    player.onGround(), player.horizontalCollision));
             xLast = player.getX();
             yLast = player.getY();
             zLast = player.getZ();
-            yRotLast = player.getYRot();
-            xRotLast = player.getXRot();
+            yRotLast = yaw;
+            xRotLast = pitch;
             positionReminder = 0;
             lastOnGround = player.onGround();
             lastHorizontalCollision = player.horizontalCollision;
             spectrum$lastReplacementPosition = null;
         } else {
+            // Use-item and teleport packets can change the server direction outside vanilla's movement cache.
+            final RotationManager rotations = RotationManager.getInstance();
+            final Rotation sent = rotations.lastSent();
+            if (rotations.resolved() != null && sent != null) {
+                yRotLast = sent.yaw();
+                xRotLast = sent.pitch();
+            }
             return;
         }
 

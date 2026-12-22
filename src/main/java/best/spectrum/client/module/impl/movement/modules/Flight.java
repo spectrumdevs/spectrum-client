@@ -11,6 +11,7 @@ import best.spectrum.client.event.EventPhase;
 import best.spectrum.client.event.MovementPacketSentEvent;
 import best.spectrum.client.event.PlayerAbilitiesUpdatedEvent;
 import best.spectrum.client.event.PlayerTravelEvent;
+import best.spectrum.client.event.RotationRequestEvent;
 import best.spectrum.client.event.SendMovementPacketsEvent;
 import best.spectrum.client.event.Subscribe;
 import best.spectrum.client.event.TeleportEvent;
@@ -103,6 +104,14 @@ public final class Flight extends Module {
     private void onPlayerAbilitiesUpdated(PlayerAbilitiesUpdatedEvent event) {
         if (creativePlayer == event.player()) {
             rememberAbilities(creativePlayer.getAbilities());
+        }
+    }
+
+    @Subscribe(phase = EventPhase.EARLY)
+    private void onRotationRequest(RotationRequestEvent event) {
+        // Velocity flight consumes the original keys relative to the camera and bypasses vanilla travel.
+        if (!controlsCreativeFlight(event.player())) {
+            event.preserveMovementInput();
         }
     }
 

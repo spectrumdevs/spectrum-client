@@ -9,6 +9,8 @@ package best.spectrum.client.mixin;
 
 import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.MovementPacketSentEvent;
+import best.spectrum.client.util.rotation.Rotation;
+import best.spectrum.client.util.rotation.RotationManager;
 import io.netty.channel.ChannelFutureListener;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -25,20 +27,21 @@ abstract class ConnectionMixin {
     @Inject(method = "sendPacket", at = @At("RETURN"))
     private void spectrum$movementPacketSent(Packet<?> packet, ChannelFutureListener listener, boolean flush,
                                              CallbackInfo callback) {
-        if (!(packet instanceof ServerboundMovePlayerPacket movement)) {
-            return;
-        }
+        final Rotation rotation = Rotation.fromPacket(packet);
+        if (rotation == null && !(packet instanceof ServerboundMovePlayerPacket)) return;
 
-        Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft == null) {
-            return;
-        }
-        Connection connection = (Connection) (Object) this;
+        final Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft == null) return;
+
+        final Connection connection = (Connection) (Object) this;
         // Packet listeners and module state are owned by the client thread.
-        Runnable dispatch = () -> {
-            ClientPacketListener current = minecraft.getConnection();
+        final Runnable dispatch = () -> {
+            final ClientPacketListener current = minecraft.getConnection();
             if (current != null && current.getConnection() == connection && minecraft.player != null) {
-                EventManager.getInstance().post(new MovementPacketSentEvent(movement));
+                RotationManager.getInstance().trackSentRotation(minecraft.player, rotation);
+                if (packet instanceof ServerboundMovePlayerPacket movement) {
+                    EventManager.getInstance().post(new MovementPacketSentEvent(movement));
+                }
             }
         };
         if (minecraft.isSameThread()) {
