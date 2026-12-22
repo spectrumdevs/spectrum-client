@@ -40,16 +40,19 @@ public final class SpearKill extends Module {
             .description("Maximum distance in blocks when locking on")
             .defaultValue(24D)
             .bounds(0D, 33D)
+            .visibleWhen(this::hasTargets)
             .build();
     private final DoubleSetting fov = DoubleSetting.builder("FOV")
             .description("Maximum angle in degrees from where you are looking when locking on")
             .defaultValue(15D)
             .bounds(0D, 180D)
+            .visibleWhen(this::hasTargets)
             .build();
     private final DoubleSetting speed = DoubleSetting.builder("charge-speed")
             .description("Maximum charge movement in blocks per second")
             .defaultValue(MAX_CHARGE_SPEED)
             .bounds(0D, MAX_CHARGE_SPEED)
+            .visibleWhen(this::hasTargets)
             .build();
     private final BooleanSetting returnToStart = BooleanSetting.builder("return-to-start")
             .description("Return to your starting position after a hit")
@@ -68,8 +71,11 @@ public final class SpearKill extends Module {
         addGroup(SettingGroup.builder("targets")
                 .add(players)
                 .add(hostiles)
-                .build()
-        );
+                .build());
+    }
+
+    private boolean hasTargets() {
+        return players.get() || hostiles.get();
     }
 
     @Subscribe

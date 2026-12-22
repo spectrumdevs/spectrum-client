@@ -12,6 +12,7 @@ import best.spectrum.client.module.Module;
 import best.spectrum.client.module.ModuleCategory;
 import best.spectrum.client.module.input.Keybind;
 import best.spectrum.client.module.setting.Setting;
+import best.spectrum.client.module.setting.SettingGroup;
 import best.spectrum.client.ui.component.SettingControl;
 import best.spectrum.client.util.animation.AnimationManager.Motion;
 import best.spectrum.client.util.render.GuiCanvas;
@@ -197,6 +198,7 @@ final class CategoryPanel {
         width = Math.max(0, width - 2 * inset);
         y += frame + view.snap(8);
         for (final Group group : row.groups) {
+            if (!group.definition.isVisible()) continue;
             final List<SettingControl> present = group.controls.stream()
                     .filter(control -> control.setting().isVisible()).toList();
             if (present.isEmpty()) {
@@ -587,21 +589,23 @@ final class CategoryPanel {
     static final class Group {
         final ModuleRow row;
         boolean folded;
+        private final SettingGroup definition;
         private final String id;
         private final String title;
         private final List<SettingControl> controls;
         private float reveal;
 
-        private Group(ModuleRow row, String id, String title, List<SettingControl> controls, boolean folded) {
+        private Group(ModuleRow row, String id, SettingGroup settings, List<SettingControl> controls, boolean folded) {
             this.row = row;
             this.id = id;
-            this.title = title;
+            definition = settings;
+            this.title = settings.displayName().toUpperCase(Locale.ROOT);
             this.controls = controls;
             this.folded = folded;
         }
 
         boolean isVisible() {
-            return controls.stream().map(SettingControl::setting).anyMatch(Setting::isVisible);
+            return definition.isVisible() && controls.stream().map(SettingControl::setting).anyMatch(Setting::isVisible);
         }
 
         private void sample(SettingControl.Context context) {
@@ -646,7 +650,7 @@ final class CategoryPanel {
                     final String id = ClickGuiState.editorId(module, setting);
                     return SettingControl.create(setting, state.choiceList(id), state.expandedEditors().contains(id));
                 }).toList();
-                return new Group(this, groupId, group.displayName().toUpperCase(Locale.ROOT), controls,
+                return new Group(this, groupId, group, controls,
                         state.foldedGroups().contains(groupId));
             }).toList();
             keywords = List.copyOf(words);
@@ -670,7 +674,8 @@ final class CategoryPanel {
         }
 
         boolean hasOpenGroup(SettingControl control) {
-            return groups.stream().anyMatch(group -> !group.folded && group.controls.contains(control));
+            return groups.stream().anyMatch(group -> !group.folded && group.definition.isVisible()
+                    && group.controls.contains(control));
         }
 
         private void sampleHover(SettingControl.Context context, boolean target) {

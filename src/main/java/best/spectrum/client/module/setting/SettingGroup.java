@@ -10,14 +10,17 @@ package best.spectrum.client.module.setting;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 
 public final class SettingGroup {
     private final SettingName name;
     private final List<Setting<?>> settings;
+    private final BooleanSupplier visibleWhen;
 
     private SettingGroup(Builder builder) {
         name = builder.name;
         settings = List.copyOf(builder.settings);
+        visibleWhen = builder.visibleWhen;
     }
 
     public static Builder builder(String key) {
@@ -36,9 +39,14 @@ public final class SettingGroup {
         return settings;
     }
 
+    public boolean isVisible() {
+        return visibleWhen.getAsBoolean();
+    }
+
     public static final class Builder {
         private final SettingName name;
         private final List<Setting<?>> settings = new ArrayList<>();
+        private BooleanSupplier visibleWhen = () -> true;
 
         private Builder(String key) {
             name = SettingName.fromKey(key);
@@ -46,6 +54,11 @@ public final class SettingGroup {
 
         public Builder add(Setting<?> setting) {
             settings.add(Objects.requireNonNull(setting, "setting"));
+            return this;
+        }
+
+        public Builder visibleWhen(BooleanSupplier condition) {
+            visibleWhen = Objects.requireNonNull(condition, "condition");
             return this;
         }
 

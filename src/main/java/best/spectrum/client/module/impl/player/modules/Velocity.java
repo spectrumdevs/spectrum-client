@@ -45,9 +45,9 @@ public final class Velocity extends Module {
 
     public Velocity() {
         super("Velocity", "Modify incoming knockback");
-        addGroup(SettingGroup.builder("general")
-                .add(mode)
-                .add(knockback)
+        addSettings(mode, knockback);
+        addGroup(SettingGroup.builder("knockback")
+                .visibleWhen(knockback::get)
                 .add(horizontal)
                 .add(vertical)
                 .build());
