@@ -7,6 +7,8 @@
 
 package best.spectrum.client;
 
+import best.spectrum.client.command.CommandManager;
+import best.spectrum.client.config.ConfigManager;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
@@ -25,8 +27,9 @@ public final class SpectrumClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        long startTimeMillis = System.currentTimeMillis();
-        SpectrumInitializer.init();
+        final long startTimeMillis = System.currentTimeMillis();
+        ConfigManager.init();
+        CommandManager.init();
         LOGGER.info("{} Client {} initialized in {}ms.",
                 CAPITALIZED_MOD_ID,
                 MOD_VERSION,
