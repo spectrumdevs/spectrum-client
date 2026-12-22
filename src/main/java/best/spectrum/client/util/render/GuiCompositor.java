@@ -15,9 +15,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.render.GuiRenderer;
 import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.client.gui.render.pip.GuiEntityRenderer;
+import net.minecraft.client.gui.render.pip.GuiSkinRenderer;
+import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -79,7 +83,14 @@ public final class GuiCompositor implements AutoCloseable {
 
     private static final class PixelRenderer extends GuiRenderer {
         private PixelRenderer(GuiRenderState state, GameRenderer gameRenderer) {
-            super(state, gameRenderer.featureRenderDispatcher(), List.of());
+            super(state, gameRenderer.featureRenderDispatcher(), previews());
+        }
+
+        private static List<PictureInPictureRenderer<?>> previews() {
+            final List<PictureInPictureRenderer<?>> renderers = new ArrayList<>();
+            renderers.add(new GuiEntityRenderer(Minecraft.getInstance().getEntityRenderDispatcher()));
+            renderers.add(new GuiSkinRenderer());
+            return renderers;
         }
     }
 }

@@ -40,8 +40,8 @@ abstract class GuiRendererMixin {
                 GuiCompositor.usesFramebufferCoordinates((GuiRenderer) (Object) this));
     }
 
-    @Redirect(method = {"draw", "tryEnableScissor"}, at = @At(value = "FIELD",
-            target = "Lnet/minecraft/client/renderer/state/WindowRenderState;guiScale:I"), require = 3)
+    @Redirect(method = {"draw", "tryEnableScissor", "preparePictureInPicture"}, at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/renderer/state/WindowRenderState;guiScale:I"), require = 4)
     private int spectrum$usePhysicalGuiPixels(WindowRenderState window) {
         return GuiCompositor.usesFramebufferCoordinates((GuiRenderer) (Object) this) ? 1 : window.guiScale;
     }

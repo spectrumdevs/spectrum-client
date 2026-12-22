@@ -56,7 +56,7 @@ public final class Renderer2d {
             .withPrimitiveTopology(PrimitiveTopology.QUADS)
             .withCull(false)
             .build());
-    private static final GuiPipeline TRIANGLES = GuiPipeline.of(() -> RenderPipeline.builder()
+    static final GuiPipeline TRIANGLES = GuiPipeline.of(() -> RenderPipeline.builder()
             .withLocation(Identifier.fromNamespaceAndPath("spectrum", "pipeline/gui_triangles"))
             .withVertexShader("core/gui")
             .withFragmentShader("core/gui")
