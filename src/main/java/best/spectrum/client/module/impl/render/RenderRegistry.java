@@ -9,6 +9,7 @@ package best.spectrum.client.module.impl.render;
 
 import best.spectrum.client.module.ModuleCategory;
 import best.spectrum.client.module.ModuleRegistry;
+import best.spectrum.client.module.impl.render.modules.Animations;
 import best.spectrum.client.module.impl.render.modules.Fullbright;
 import best.spectrum.client.module.impl.render.modules.Rotations;
 import best.spectrum.client.module.impl.render.modules.ViewBobbing;
@@ -19,6 +20,7 @@ public final class RenderRegistry extends ModuleRegistry {
     public RenderRegistry() {
         super(ModuleCategory.RENDER);
 
+        register(Animations::new);
         register(Fullbright::new);
         register(ImageESP::new);
         register(Rotations::new);
