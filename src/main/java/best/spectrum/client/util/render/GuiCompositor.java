@@ -15,7 +15,6 @@ import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.render.GuiRenderer;
-import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.gui.render.pip.GuiEntityRenderer;
 import net.minecraft.client.gui.render.pip.GuiSkinRenderer;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
@@ -37,13 +36,13 @@ public final class GuiCompositor implements AutoCloseable {
 
     public void render(Minecraft minecraft, GameRenderer gameRenderer, double scalePercent,
                        Consumer<GuiCanvas> extract) {
-        Window window = minecraft.getWindow();
-        TextureSetup backdrop = blur.capture(gameRenderer.mainRenderTarget(), window.getPixelDensity());
+        final Window window = minecraft.getWindow();
         final GuiViewport viewport = GuiViewport.of(window, scalePercent);
         final PixelGraphics graphics = new PixelGraphics(minecraft, state,
                 Math.round(viewport.designX(minecraft.mouseHandler.getScaledXPos(window)) * viewport.pixelScale()),
                 Math.round(viewport.designY(minecraft.mouseHandler.getScaledYPos(window)) * viewport.pixelScale()));
-        extract.accept(new GuiCanvas(graphics, viewport, backdrop));
+        extract.accept(new GuiCanvas(graphics, viewport,
+                () -> blur.capture(gameRenderer.mainRenderTarget(), window.getPixelDensity())));
         graphics.applyCursor(window);
 
         GpuBufferSlice previousProjection = RenderSystem.getProjectionMatrixBuffer();

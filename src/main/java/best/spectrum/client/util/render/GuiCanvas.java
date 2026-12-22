@@ -23,6 +23,8 @@ import net.minecraft.resources.Identifier;
 import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fc;
 
+import java.util.function.Supplier;
+
 public final class GuiCanvas {
     private static final GuiPipeline BACKDROP = GuiPipeline.of(() -> RenderPipeline.builder()
             .withLocation(Identifier.fromNamespaceAndPath("spectrum", "pipeline/click_gui_backdrop"))
@@ -40,25 +42,26 @@ public final class GuiCanvas {
     private final GuiGraphicsExtractor graphics;
     private final Renderer2d shapes;
     private final GuiViewport viewport;
-    private final TextureSetup backdropTexture;
+    private final Supplier<TextureSetup> captureBackdrop;
     private final ScreenRectangle framebuffer;
     private final float unitsPerPixel;
+    private TextureSetup backdropTexture;
     private float opacity = 1;
 
-    GuiCanvas(GuiGraphicsExtractor graphics, GuiViewport viewport, TextureSetup backdropTexture) {
-        this(graphics, viewport, backdropTexture, 1);
+    GuiCanvas(GuiGraphicsExtractor graphics, GuiViewport viewport, Supplier<TextureSetup> captureBackdrop) {
+        this(graphics, viewport, captureBackdrop, 1);
     }
 
     public static GuiCanvas hud(GuiGraphicsExtractor graphics, GuiViewport viewport, int guiScale) {
-        return new GuiCanvas(graphics, viewport, TextureSetup.noTexture(), 1f / guiScale);
+        return new GuiCanvas(graphics, viewport, TextureSetup::noTexture, 1f / guiScale);
     }
 
-    private GuiCanvas(GuiGraphicsExtractor graphics, GuiViewport viewport, TextureSetup backdropTexture,
+    private GuiCanvas(GuiGraphicsExtractor graphics, GuiViewport viewport, Supplier<TextureSetup> captureBackdrop,
                       float unitsPerPixel) {
         this.graphics = graphics;
         this.viewport = viewport;
         this.unitsPerPixel = unitsPerPixel;
-        this.backdropTexture = backdropTexture;
+        this.captureBackdrop = captureBackdrop;
         framebuffer = new ScreenRectangle(0, 0, graphics.guiWidth(), graphics.guiHeight());
         shapes = new Renderer2d(graphics, unitsPerPixel);
         graphics.pose().scale(viewport.pixelScale() * unitsPerPixel);
@@ -161,6 +164,9 @@ public final class GuiCanvas {
         ScreenRectangle scissor = graphics.scissorStack.peek();
         ScreenRectangle bounds = visibleBounds(quad, scissor);
         if (bounds != null) {
+            if (backdropTexture == null) {
+                backdropTexture = captureBackdrop.get();
+            }
             // The picker shader reads saturation, brightness, and opacity from vertex color.
             int effect = alphaByte << 24 | saturation << 16 | brightness << 8;
             graphics.guiRenderState.addGuiElement(new QuadElement(BACKDROP, backdropTexture,
