@@ -5,7 +5,7 @@ Free, source-available Minecraft utility mod by Spectrum Development.
 ### Spectrum Client is incomplete as of right now.
 
 # Version
-- Spectrum is currently built against Minecraft Java Edition 26.4.
+- Spectrum is currently built against Minecraft Java Edition 26.4.1.
 
 # Credits
 
