@@ -12,6 +12,7 @@ import best.spectrum.client.module.ModuleRegistry;
 import best.spectrum.client.module.impl.render.modules.Fullbright;
 import best.spectrum.client.module.impl.render.modules.Rotations;
 import best.spectrum.client.module.impl.render.modules.ViewBobbing;
+import best.spectrum.client.module.impl.render.modules.ViewModel;
 import best.spectrum.client.module.impl.render.modules.imageesp.ImageESP;
 
 public final class RenderRegistry extends ModuleRegistry {
@@ -22,5 +23,6 @@ public final class RenderRegistry extends ModuleRegistry {
         register(ImageESP::new);
         register(Rotations::new);
         register(ViewBobbing::new);
+        register(ViewModel::new);
     }
 }
