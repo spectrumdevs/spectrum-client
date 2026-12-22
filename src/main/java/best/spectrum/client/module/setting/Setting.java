@@ -20,10 +20,12 @@ public abstract sealed class Setting<T> permits BooleanSetting, NumberSetting, T
     private final SettingName name;
     private final String description;
     private final BooleanSupplier visibleWhen;
+    private final Runnable onChange;
     private final Predicate<? super T> validator;
     private final UnaryOperator<T> normalize;
     private final T defaultValue;
     private T value;
+    private T preview;
 
     Setting(Builder<T, ?> builder) {
         this(builder, UnaryOperator.identity());
@@ -33,6 +35,7 @@ public abstract sealed class Setting<T> permits BooleanSetting, NumberSetting, T
         name = builder.name;
         description = builder.description;
         visibleWhen = builder.visibleWhen;
+        onChange = builder.onChange;
         validator = builder.validator;
         this.normalize = normalize;
         defaultValue = prepare(builder.defaultValue);
@@ -60,11 +63,24 @@ public abstract sealed class Setting<T> permits BooleanSetting, NumberSetting, T
     }
 
     public final T get() {
+        return preview != null ? preview : value;
+    }
+
+    public final T committedValue() {
         return value;
     }
 
+    // Let renderers see a drag without firing change callbacks on linked settings.
+    public final void preview(T value) {
+        preview = prepare(value);
+    }
+
+    public final void clearPreview() {
+        preview = null;
+    }
+
     public final void set(T value) {
-        this.value = prepare(value);
+        update(prepare(value));
     }
 
     public final boolean isValid(T value) {
@@ -77,14 +93,22 @@ public abstract sealed class Setting<T> permits BooleanSetting, NumberSetting, T
     }
 
     public final void reset() {
-        value = defaultValue;
+        update(defaultValue);
+    }
+
+    private void update(T next) {
+        preview = null;
+        value = next;
+        if (onChange != null) {
+            onChange.run();
+        }
     }
 
     private T prepare(T value) {
         if (value == null) {
             throw new IllegalArgumentException(id() + " requires a value");
         }
-        T normalized = normalize.apply(value);
+        final T normalized = normalize.apply(value);
         if (!validator.test(normalized)) {
             throw new IllegalArgumentException("Invalid value for " + id() + ": " + normalized);
         }
@@ -108,6 +132,7 @@ public abstract sealed class Setting<T> permits BooleanSetting, NumberSetting, T
     public abstract static class Builder<T, B extends Builder<T, B>> {
         private SettingName name;
         private String description;
+        private Runnable onChange;
         private BooleanSupplier visibleWhen = () -> true;
         private Predicate<? super T> validator = value -> true;
         T defaultValue;
@@ -124,6 +149,11 @@ public abstract sealed class Setting<T> permits BooleanSetting, NumberSetting, T
 
         public final B displayName(String label) {
             name = new SettingName(name.id(), Objects.requireNonNull(label));
+            return self();
+        }
+
+        public final B onChange(Runnable action) {
+            onChange = Objects.requireNonNull(action);
             return self();
         }
 

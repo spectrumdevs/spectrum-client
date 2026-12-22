@@ -52,16 +52,17 @@ final class SettingsJsonCodec {
 
     static JsonElement encode(Setting<?> setting) {
         return switch (setting) {
-            case BooleanSetting value -> new JsonPrimitive(value.get());
-            case TextSetting value -> new JsonPrimitive(value.get());
-            case ColorSetting value -> new JsonPrimitive(value.get().toHex());
-            case NumberSetting<?> value -> new JsonPrimitive(value.get());
-            case EnumSetting<?> value -> new JsonPrimitive(value.get().name());
-            case EnumMultiSelectSetting<?> value -> encodeNames(value.get().stream().map(Enum::name).sorted());
+            case BooleanSetting value -> new JsonPrimitive(value.committedValue());
+            case TextSetting value -> new JsonPrimitive(value.committedValue());
+            case ColorSetting value -> new JsonPrimitive(value.committedValue().toHex());
+            case NumberSetting<?> value -> new JsonPrimitive(value.committedValue());
+            case EnumSetting<?> value -> new JsonPrimitive(value.committedValue().name());
+            case EnumMultiSelectSetting<?> value ->
+                    encodeNames(value.committedValue().stream().map(Enum::name).sorted());
             case RegistrySetting<?> value -> encodeRegistryValue(value);
             case RegistryMultiSelectSetting<?> value -> encodeRegistryValues(value);
-            case RangeSetting value -> encodeRange(value.get());
-            case KeybindSetting value -> encodeKeybind(value.get());
+            case RangeSetting value -> encodeRange(value.committedValue());
+            case KeybindSetting value -> encodeKeybind(value.committedValue());
         };
     }
 
@@ -87,7 +88,7 @@ final class SettingsJsonCodec {
         if (!bind.isBound()) {
             return JsonNull.INSTANCE;
         }
-        JsonObject encoded = new JsonObject();
+        final JsonObject encoded = new JsonObject();
         encoded.addProperty("key", bind.key().getName());
         encoded.add("modifiers", encodeNames(MODIFIERS.stream()
                 .filter(modifier -> (bind.modifiers() & modifier.mask()) != 0)
@@ -195,11 +196,12 @@ final class SettingsJsonCodec {
     }
 
     private static <T> JsonPrimitive encodeRegistryValue(RegistrySetting<T> setting) {
-        return new JsonPrimitive(setting.registry().getKey(setting.get()).toString());
+        return new JsonPrimitive(setting.registry().getKey(setting.committedValue()).toString());
     }
 
     private static <T> JsonArray encodeRegistryValues(RegistryMultiSelectSetting<T> setting) {
-        return encodeNames(setting.get().stream().map(value -> setting.registry().getKey(value).toString()).sorted());
+        return encodeNames(setting.committedValue().stream()
+                .map(value -> setting.registry().getKey(value).toString()).sorted());
     }
 
     private static <T> Decoded<Runnable> decodeRegistryValue(RegistrySetting<T> setting, JsonElement encoded) {

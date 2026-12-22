@@ -42,7 +42,6 @@ abstract class SliderControl<T extends Number & Comparable<T>> extends SettingCo
     private float lastDragX;
     private float dragOffset;
     private Endpoint dragEndpoint;
-    private T draft;
 
     protected SliderControl(Setting<?> setting, NumericScale<T> scale, boolean interval, boolean wide) {
         super(setting);
@@ -55,6 +54,14 @@ abstract class SliderControl<T extends Number & Comparable<T>> extends SettingCo
     protected abstract T read(Endpoint endpoint);
 
     protected abstract void write(Endpoint endpoint, T value);
+
+    protected final <V> void setValue(Setting<V> setting, V value) {
+        if (dragging) {
+            setting.preview(value);
+        } else {
+            setting.set(value);
+        }
+    }
 
     @Override
     public void sample(Context context) {
@@ -94,7 +101,7 @@ abstract class SliderControl<T extends Number & Comparable<T>> extends SettingCo
         float lowerX = paint.snap(thumbX(Endpoint.LOWER));
         float upperX = interval ? paint.snap(thumbX(Endpoint.UPPER)) : lowerX;
         float start = interval ? lowerX : trackLeft;
-        float end = interval ? upperX : paint.snap(x + width * scale.fraction(value(Endpoint.LOWER)));
+        float end = interval ? upperX : paint.snap(x + width * scale.fraction(read(Endpoint.LOWER)));
         paint.rect(trackLeft, trackY, Math.max(0, trackRight - trackLeft), thickness, BORDER);
         paint.rect(start, trackY, Math.max(0, end - start), thickness, ACCENT);
 
@@ -195,11 +202,11 @@ abstract class SliderControl<T extends Number & Comparable<T>> extends SettingCo
         if (mouseX != lastDragX) {
             updateDrag(mouseX);
         }
-        Endpoint endpoint = dragEndpoint;
-        T value = draft;
+        final Endpoint endpoint = dragEndpoint;
+        final T value = endpoint == null ? null : read(endpoint);
         endDrag(context);
-        if (value != null) {
-            commit(context, endpoint, value);
+        if (value != null && apply(endpoint, value)) {
+            context.commit();
         }
         return true;
     }
@@ -301,31 +308,34 @@ abstract class SliderControl<T extends Number & Comparable<T>> extends SettingCo
         }
         lastDragX = mouseX;
         double fraction = (mouseX + dragOffset - trackLeft()) / trackWidth();
-        draft = constrain(dragEndpoint, scale.atFraction(fraction));
+        apply(dragEndpoint, scale.atFraction(fraction));
     }
 
     private void endDrag(Context context) {
         if (!dragging) return;
         dragging = false;
         dragEndpoint = null;
-        draft = null;
+        setting().clearPreview();
         context.releaseCapture(this);
     }
 
     private void adjust(Context context, int direction) {
         valueFocused = false;
         T value = scale.adjust(read(focusedEndpoint), direction);
-        commit(context, focusedEndpoint, constrain(focusedEndpoint, value));
+        if (apply(focusedEndpoint, value)) {
+            context.commit();
+        }
     }
 
-    private void commit(Context context, Endpoint endpoint, T value) {
-        if (value.equals(read(endpoint))) return;
+    private boolean apply(Endpoint endpoint, T value) {
+        final T next = constrain(endpoint, value);
+        if (next.equals(read(endpoint))) return false;
         try {
-            write(endpoint, value);
+            write(endpoint, next);
+            return true;
         } catch (IllegalArgumentException ignored) {
-            return;
+            return false;
         }
-        context.commit();
     }
 
     private T constrain(Endpoint endpoint, T value) {
@@ -387,7 +397,7 @@ abstract class SliderControl<T extends Number & Comparable<T>> extends SettingCo
     }
 
     private float entryWidth(ValueEditor editor, Endpoint endpoint) {
-        float caption = textWidth(scale.caption(value(endpoint))) + CAPTION_PADDING;
+        float caption = textWidth(scale.caption(read(endpoint))) + CAPTION_PADDING;
         if (wide) {
             float widest = Math.max(94, textWidth(Long.toString(Long.MIN_VALUE)) + CAPTION_PADDING);
             return Math.min(widest, editor.editing() ? Math.max(94, caption) : caption);
@@ -400,7 +410,7 @@ abstract class SliderControl<T extends Number & Comparable<T>> extends SettingCo
         boolean hovered = editor.contains(mouseX, mouseY);
         editor.draw(paint, x, editorY(), width, valueHeight,
                 hovered || focused && valueFocused && focusedEndpoint == endpoint, false,
-                editor.editing() ? null : fitCaption(scale.caption(value(endpoint)), width - CAPTION_PADDING), true);
+                editor.editing() ? null : fitCaption(scale.caption(read(endpoint)), width - CAPTION_PADDING), true);
     }
 
     private static String fitCaption(String caption, float width) {
@@ -435,11 +445,7 @@ abstract class SliderControl<T extends Number & Comparable<T>> extends SettingCo
     }
 
     private float thumbX(Endpoint endpoint) {
-        return trackLeft() + trackWidth() * scale.fraction(value(endpoint));
-    }
-
-    private T value(Endpoint endpoint) {
-        return dragEndpoint == endpoint && draft != null ? draft : read(endpoint);
+        return trackLeft() + trackWidth() * scale.fraction(read(endpoint));
     }
 
     private Endpoint nearest(float mouseX) {

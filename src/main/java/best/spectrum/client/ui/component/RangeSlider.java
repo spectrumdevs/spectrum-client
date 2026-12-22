@@ -26,6 +26,7 @@ final class RangeSlider extends SliderControl<Double> {
     @Override
     protected void write(Endpoint endpoint, Double value) {
         NumericRange current = range.get();
-        range.set(endpoint == Endpoint.LOWER ? new NumericRange(value, current.max()) : new NumericRange(current.min(), value));
+        setValue(range, endpoint == Endpoint.LOWER
+                ? new NumericRange(value, current.max()) : new NumericRange(current.min(), value));
     }
 }

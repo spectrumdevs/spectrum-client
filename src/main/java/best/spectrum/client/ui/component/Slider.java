@@ -24,6 +24,6 @@ final class Slider<T extends Number & Comparable<T>> extends SliderControl<T> {
 
     @Override
     protected void write(Endpoint endpoint, T value) {
-        number.set(value);
+        setValue(number, value);
     }
 }
