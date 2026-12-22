@@ -11,6 +11,7 @@ import best.spectrum.client.event.EntityDamageEvent;
 import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.IncomingPlayerTeleportEvent;
 import best.spectrum.client.event.IncomingVelocityEvent;
+import best.spectrum.client.event.PlayerAbilitiesUpdatedEvent;
 import best.spectrum.client.event.TeleportEvent;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -34,6 +35,11 @@ import java.util.Set;
 
 @Mixin(ClientPacketListener.class)
 abstract class ClientPacketListenerMixin {
+    @Inject(method = "handlePlayerAbilities", at = @At("TAIL"))
+    private void spectrum$playerAbilitiesUpdated(CallbackInfo callback) {
+        EventManager.getInstance().post(new PlayerAbilitiesUpdatedEvent(Minecraft.getInstance().player));
+    }
+
     @Inject(method = "handleMovePlayer", at = @At(value = "INVOKE", shift = At.Shift.AFTER,
             target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread("
                     + "Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;"

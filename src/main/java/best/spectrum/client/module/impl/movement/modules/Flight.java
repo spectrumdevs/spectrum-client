@@ -8,6 +8,7 @@
 package best.spectrum.client.module.impl.movement.modules;
 
 import best.spectrum.client.event.MovementPacketSentEvent;
+import best.spectrum.client.event.PlayerAbilitiesUpdatedEvent;
 import best.spectrum.client.event.SendMovementPacketsEvent;
 import best.spectrum.client.event.Subscribe;
 import best.spectrum.client.event.TeleportEvent;
@@ -89,13 +90,18 @@ public final class Flight extends Module {
         final Abilities abilities = player.getAbilities();
         if (creativePlayer == null) {
             creativePlayer = player;
-            previousMayFly = abilities.mayfly;
-            previousFlying = abilities.flying;
-            previousFlyingSpeed = abilities.getFlyingSpeed();
+            rememberAbilities(abilities);
         }
         abilities.mayfly = true;
         abilities.flying = true;
         abilities.setFlyingSpeed(horizontal.get());
+    }
+
+    @Subscribe
+    private void onPlayerAbilitiesUpdated(PlayerAbilitiesUpdatedEvent event) {
+        if (creativePlayer == event.player()) {
+            rememberAbilities(creativePlayer.getAbilities());
+        }
     }
 
     public void applyAntiKick(SendMovementPacketsEvent.Pre event) {
@@ -175,6 +181,12 @@ public final class Flight extends Module {
         lastPacketY = 0D;
         antiKickTicks = 0;
         antiKickTicksLeft = 0;
+    }
+
+    private void rememberAbilities(Abilities abilities) {
+        previousMayFly = abilities.mayfly;
+        previousFlying = abilities.flying;
+        previousFlyingSpeed = abilities.getFlyingSpeed();
     }
 
     private void restoreAbilities() {
