@@ -16,6 +16,8 @@ import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.PostHotbarInputEvent;
 import best.spectrum.client.event.TickEvent;
 import best.spectrum.client.event.WorldChangeEvent;
+import best.spectrum.client.module.ModuleManager;
+import best.spectrum.client.module.impl.player.modules.FastPlace;
 import best.spectrum.client.module.input.BindCapture;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
 import best.spectrum.client.util.rotation.RotationManager;
@@ -25,9 +27,11 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
+import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -40,6 +44,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Minecraft.class)
 public abstract class MinecraftMixin {
+    @Shadow private long clientTickCount;
     @Shadow protected int missTime;
     @Shadow protected abstract boolean startAttack();
     @Unique private boolean spectrum$handledInput;
@@ -114,6 +119,32 @@ public abstract class MinecraftMixin {
             target = "Lnet/minecraft/client/Minecraft;continueAttack(Z)V"))
     private boolean spectrum$preventContinuedDigging(boolean attacking) {
         return attacking && !spectrum$cancelBlockInteraction(Action.CONTINUE_DESTROY);
+    }
+
+    @Unique
+    private @Nullable FastPlace spectrum$fastPlace() {
+        final LocalPlayer player = ((Minecraft) (Object) this).player;
+        return ModuleManager.getInstance().active(FastPlace.class)
+                .filter(module -> module.appliesTo(player.getMainHandItem(), player.getOffhandItem()))
+                .orElse(null);
+    }
+
+    @ModifyExpressionValue(method = "handleKeybinds", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/Minecraft;rightClickDelay:I", opcode = Opcodes.GETFIELD))
+    private int spectrum$heldUseDelay(int delay) {
+        final FastPlace fastPlace = spectrum$fastPlace();
+        if (fastPlace == null) return delay;
+        return fastPlace.ready(clientTickCount) ? 0 : 1;
+    }
+
+    // Fresh clicks bypass the held-use check. Gate both paths before vanilla starts its own countdown.
+    @Inject(method = "startUseItem", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/Minecraft;rightClickDelay:I", opcode = Opcodes.PUTFIELD), cancellable = true)
+    private void spectrum$limitUse(CallbackInfo callback) {
+        final FastPlace fastPlace = spectrum$fastPlace();
+        if (fastPlace != null && !fastPlace.tryUse(clientTickCount)) {
+            callback.cancel();
+        }
     }
 
     @ModifyExpressionValue(method = "startUseItem", at = @At(value = "INVOKE",

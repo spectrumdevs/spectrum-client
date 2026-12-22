@@ -10,6 +10,7 @@ package best.spectrum.client.module.impl.player;
 import best.spectrum.client.module.ModuleCategory;
 import best.spectrum.client.module.ModuleRegistry;
 import best.spectrum.client.module.impl.player.modules.AutoTool;
+import best.spectrum.client.module.impl.player.modules.FastPlace;
 import best.spectrum.client.module.impl.player.modules.NoSlow;
 import best.spectrum.client.module.impl.player.modules.Safewalk;
 import best.spectrum.client.module.impl.player.modules.Velocity;
@@ -21,6 +22,7 @@ public final class PlayerRegistry extends ModuleRegistry {
 
         register(AutoMLG::new);
         register(AutoTool::new);
+        register(FastPlace::new);
         register(NoSlow::new);
         register(Safewalk::new);
         register(Velocity::new);
