@@ -9,28 +9,41 @@ package best.spectrum.client.mixin;
 
 import best.spectrum.client.SpectrumClient;
 import best.spectrum.client.config.ConfigManager;
+import best.spectrum.client.event.BlockInteractionEvent;
+import best.spectrum.client.event.BlockInteractionEvent.Action;
 import best.spectrum.client.event.ClientTickEndEvent;
 import best.spectrum.client.event.EventManager;
+import best.spectrum.client.event.PostHotbarInputEvent;
 import best.spectrum.client.event.TickEvent;
 import best.spectrum.client.event.WorldChangeEvent;
 import best.spectrum.client.module.input.BindCapture;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
 import best.spectrum.client.util.rotation.RotationManager;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Minecraft.class)
 public abstract class MinecraftMixin {
+    @Shadow protected int missTime;
+    @Shadow protected abstract boolean startAttack();
+    @Unique private boolean spectrum$handledInput;
+
     @Inject(method = "createTitle", at = @At("HEAD"), cancellable = true)
     private void spectrum$setWindowTitle(CallbackInfoReturnable<String> callback) {
         callback.setReturnValue(SpectrumClient.windowTitle());
@@ -38,6 +51,7 @@ public abstract class MinecraftMixin {
 
     @Inject(method = "tick", at = @At("HEAD"))
     private void spectrum$preTick(CallbackInfo callback) {
+        spectrum$handledInput = false;
         final Minecraft minecraft = (Minecraft) (Object) this;
         ClickGuiController.update(minecraft);
         EventManager.getInstance().post(new TickEvent.Pre(minecraft));
@@ -46,6 +60,73 @@ public abstract class MinecraftMixin {
     @Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;pick(F)V"))
     private void spectrum$resolveRotations(CallbackInfo callback) {
         RotationManager.getInstance().update((Minecraft) (Object) this);
+    }
+
+    // The second isUsingItem check belongs to repeated use, after vanilla has consumed clicks.
+    @Inject(method = "handleKeybinds", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/player/LocalPlayer;isUsingItem()Z", ordinal = 0))
+    private void spectrum$inputAfterHotbar(CallbackInfo callback) {
+        spectrum$postHotbarInput();
+    }
+
+    @Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GameRenderer;tick()V"))
+    private void spectrum$screenInput(CallbackInfo callback) {
+        final Minecraft minecraft = (Minecraft) (Object) this;
+        if (minecraft.gui.screen() != null) {
+            spectrum$postHotbarInput();
+        }
+    }
+
+    @Unique
+    private void spectrum$postHotbarInput() {
+        if (spectrum$handledInput) return;
+        spectrum$handledInput = true;
+        EventManager.getInstance().post(new PostHotbarInputEvent((Minecraft) (Object) this, this::spectrum$attack));
+    }
+
+    @Unique
+    private void spectrum$attack(EntityHitResult hit) {
+        final Minecraft minecraft = (Minecraft) (Object) this;
+        final HitResult previous = minecraft.hitResult;
+        final int delay = missTime;
+        try {
+            minecraft.hitResult = hit;
+            // tick sets this sentinel while a screen owns input. Leave normal miss penalties intact.
+            if (minecraft.gui.screen() != null && delay == 10000) {
+                missTime = 0;
+            }
+            startAttack();
+        } finally {
+            minecraft.hitResult = previous;
+            missTime = delay;
+        }
+    }
+
+    @Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
+    private void spectrum$preventDigging(CallbackInfoReturnable<Boolean> callback) {
+        final HitResult hit = ((Minecraft) (Object) this).hitResult;
+        if (hit != null && hit.getType() == HitResult.Type.BLOCK && spectrum$cancelBlockInteraction(Action.START_DESTROY)) {
+            callback.setReturnValue(false);
+        }
+    }
+
+    @ModifyArg(method = "handleKeybinds", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/Minecraft;continueAttack(Z)V"))
+    private boolean spectrum$preventContinuedDigging(boolean attacking) {
+        return attacking && !spectrum$cancelBlockInteraction(Action.CONTINUE_DESTROY);
+    }
+
+    @ModifyExpressionValue(method = "startUseItem", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/phys/HitResult;getType()Lnet/minecraft/world/phys/HitResult$Type;"))
+    private HitResult.Type spectrum$skipBlockUse(HitResult.Type type) {
+        return type == HitResult.Type.BLOCK && spectrum$cancelBlockInteraction(Action.USE) ? HitResult.Type.MISS : type;
+    }
+
+    @Unique
+    private boolean spectrum$cancelBlockInteraction(Action action) {
+        final BlockInteractionEvent event = new BlockInteractionEvent((Minecraft) (Object) this, action);
+        EventManager.getInstance().post(event);
+        return event.isCancelled();
     }
 
     @Inject(method = "tick", at = @At("RETURN"))
