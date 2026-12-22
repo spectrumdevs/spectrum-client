@@ -10,6 +10,7 @@ package best.spectrum.client.module.impl.combat.modules.spearkill.modes;
 import best.spectrum.client.event.ClientTickEndEvent;
 import best.spectrum.client.event.EntityDamageEvent;
 import best.spectrum.client.event.EventManager;
+import best.spectrum.client.event.EventPhase;
 import best.spectrum.client.event.SendMovementPacketsEvent;
 import best.spectrum.client.event.Subscribe;
 import best.spectrum.client.event.TeleportEvent;
@@ -372,7 +373,7 @@ public final class SpearKillVanilla {
     }
 
     private final class DisabledReturn {
-        @Subscribe
+        @Subscribe(phase = EventPhase.EARLY)
         private void onMovement(SendMovementPacketsEvent.Pre event) {
             if (!options.enabled().getAsBoolean() && charge != null) {
                 advanceReturn(event.player(), event);
