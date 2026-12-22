@@ -7,6 +7,7 @@
 
 package best.spectrum.client.mixin;
 
+import best.spectrum.client.module.impl.player.modules.Safewalk;
 import best.spectrum.client.module.impl.player.modules.automlg.AutoMLG;
 import best.spectrum.client.util.rotation.RotationManager;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
@@ -21,7 +22,8 @@ abstract class KeyboardInputMixin {
     @ModifyExpressionValue(method = "tick", at = @At(value = "NEW", target = "Lnet/minecraft/world/entity/player/Input;"))
     private Input spectrum$movementInput(Input input) {
         final KeyboardInput source = (KeyboardInput) (Object) this;
-        final Input corrected = RotationManager.getInstance().movementInput(source, input);
+        final Input movement = Safewalk.movementInput(source, input);
+        final Input corrected = RotationManager.getInstance().movementInput(source, movement);
         return AutoMLG.movementInput(source, corrected);
     }
 }
