@@ -68,6 +68,10 @@ public final class ClickGuiController {
         return session != null;
     }
 
+    public static float switcherHeightPixels() {
+        return isActive() ? overlay.switcherHeightPixels() : 0;
+    }
+
     /** Let the compositor draw the live HUD and the editor preview in a single pass. */
     public static boolean deferHud() {
         if (session == null) return false;

@@ -3,6 +3,7 @@
     "package": "best.spectrum.client.mixin",
     "compatibilityLevel": "JAVA_25",
     "client": [
+        "BossHealthOverlayMixin",
         "ChatScreenMixin",
         "ClientPackSourceMixin",
         "ClientPacketListenerMixin",

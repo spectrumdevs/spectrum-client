@@ -204,6 +204,11 @@ public final class ClickGuiOverlay {
         PanelSwitcher.draw(paint, progress, mouseX, mouseY);
     }
 
+    public float switcherHeightPixels() {
+        if (editingHud && editor.previewing()) return 0;
+        return PanelSwitcher.bounds(viewport).height() * viewport.pixelScale();
+    }
+
     private void drawPanels(GuiCanvas paint) {
         boolean overSearch = searchOpen && search.bounds().contains(mouseX, mouseY);
         boolean overTrack = horizontalTrack != null && horizontalTrack.contains(mouseX, mouseY);

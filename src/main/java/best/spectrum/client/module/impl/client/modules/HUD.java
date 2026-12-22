@@ -130,6 +130,19 @@ public final class HUD extends Module {
                 opacity, dragged, margin.get(), padding.get(), hotbarHeight(canvas));
     }
 
+    public int bossBarOffset() {
+        final Minecraft client = Minecraft.getInstance();
+        if (isHidden(client)) return 0;
+
+        final Window window = client.getWindow();
+        final int switcher = (int) Math.ceil(ClickGuiController.switcherHeightPixels() / window.getGuiScale());
+        final float inset = layout.topCenterInset();
+        if (inset == 0) return switcher;
+
+        // The first vanilla label starts three GUI units below the top edge.
+        return Math.max(switcher, (int) Math.ceil(inset * viewport(window).pixelScale() / window.getGuiScale()) - 3);
+    }
+
     private float hotbarHeight(GuiCanvas canvas) {
         final Minecraft client = Minecraft.getInstance();
         if (!aboveHotbar.get() || client.gameMode == null || client.gui.hud.isHidden()) return 0;

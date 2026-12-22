@@ -95,6 +95,16 @@ public final class HudLayout {
         return widgets;
     }
 
+    public float topCenterInset() {
+        float bottom = 0;
+        for (final HudWidget widget : widgets) {
+            if (widget.placement().region() != Region.TOP_CENTER || !widget.tiled()) continue;
+            // Reserve the destination immediately and keep the old space while a tile slides up.
+            bottom = Math.max(bottom, Math.max(widget.insetY() + widget.targetHeight(), widget.y() + widget.height()));
+        }
+        return bottom > 0 ? bottom + padding : 0;
+    }
+
     public HudWidget widgetAt(float x, float y) {
         for (int i = drawOrder.size() - 1; i >= 0; i--) {
             final HudWidget widget = drawOrder.get(i);

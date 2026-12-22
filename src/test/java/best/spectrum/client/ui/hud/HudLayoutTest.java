@@ -30,12 +30,28 @@ class HudLayoutTest {
         assertEquals(10, row.insetY());
         assertEquals(80, stack.insetX());
         assertEquals(54, stack.insetY());
+        assertEquals(68, layout.topCenterInset());
 
         layout.arrange(100, 150, false, false, null, 10, 4, 23);
         assertEquals(20, anchor.insetX());
         assertEquals(35, row.insetX());
         assertEquals(34, row.insetY());
         assertEquals(78, stack.insetY());
+        assertEquals(92, layout.topCenterInset());
+    }
+
+    @Test
+    void onlyReservesBossBarSpaceForVisibleTopCenterTiles() {
+        final HudWidget center = tile("center", Region.TOP_CENTER, 60, 20);
+        final HudWidget corner = tile("corner", Region.TOP_LEFT, 50, 60);
+        final HudLayout layout = new HudLayout(List.of(center, corner));
+        layout.arrange(200, 150, false, false, null, 10, 4, 23);
+        assertEquals(34, layout.topCenterInset());
+
+        center.place(center.placement().toggled());
+        assertEquals(0, layout.topCenterInset());
+        center.place(center.placement().toggled().tiled(Region.FREE));
+        assertEquals(0, layout.topCenterInset());
     }
 
     @Test
@@ -70,6 +86,7 @@ class HudLayoutTest {
         assertEquals(107, second.insetX());
         assertEquals(34, first.insetY());
         assertEquals(34, second.insetY());
+        assertEquals(78, layout.topCenterInset());
 
         final HudLayout.Reorder drag = layout.beginReorder(second);
         drag.move(80, 46);
