@@ -7,6 +7,7 @@
 
 package best.spectrum.client.module.impl.client.modules;
 
+import best.spectrum.client.compat.HudIntegrations;
 import best.spectrum.client.config.ConfigManager;
 import best.spectrum.client.event.HudRenderEvent;
 import best.spectrum.client.event.InGameOverlayRenderEvent;
@@ -91,6 +92,7 @@ public final class HUD extends Module {
         super("HUD", "Show the Spectrum HUD in game. Arrange widgets in HUD Editor.", true);
         final List<HudWidget> widgets = new ArrayList<>();
         widgets.add(HudWidget.builder("logo", "Logo").size(66, 66).draw(new LogoWidget()));
+        HudIntegrations.register(widgets);
         widgets.add(HudWidget.builder("fps", "FPS").text("FPS", () -> Integer.toString(Minecraft.getInstance().getFps())));
         widgets.add(HudWidget.builder("tps", "TPS").text("TPS", this::tps));
         widgets.add(HudWidget.builder("player", "Player").size(110, 144).draw((canvas, x, y, width, height) ->

@@ -4,6 +4,12 @@ plugins {
 
 repositories {
     maven {
+        url = 'https://api.modrinth.com/maven'
+        content {
+            includeGroup 'maven.modrinth'
+        }
+    }
+    maven {
         url = 'https://repo.viaversion.com'
     }
     maven {
@@ -35,8 +41,12 @@ dependencies {
     implementation "net.fabricmc:fabric-loader:${loader_version}"
     devAuthMod "me.djtheredstoner:DevAuth-fabric:${devauth_version}"
     developmentMods "com.viaversion:viafabricplus:${viafabricplus_version}"
+    developmentMods "maven.modrinth:minihud:${minihud_version}"
+    developmentMods "maven.modrinth:malilib:${malilib_version}"
     developmentMods "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
     compileOnly "com.viaversion:viafabricplus-api:${viafabricplus_version}"
+    compileOnly "maven.modrinth:minihud:${minihud_version}"
+    compileOnly "maven.modrinth:malilib:${malilib_version}"
 }
 
 test {
