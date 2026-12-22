@@ -19,10 +19,11 @@ class HypixelBanTest {
         final HypixelBan ban = HypixelBan.parse(
                 "§cYou are temporarily banned for §f1d 2h 3m 4s§r from this server!\nReason: Test", 100).orElseThrow();
         assertEquals(93884, ban.unbanAtEpochSeconds());
-        assertEquals("Hypixel: unban in 1d 2h 3m 3s", ban.label(101));
-        assertEquals("Hypixel: ban expired", ban.label(93884));
-        assertEquals(0, HypixelBan.parse("You are permanently banned from this server!", 100)
-                .orElseThrow().unbanAtEpochSeconds());
+        assertEquals("Unban: 1d 2h 3m 3s", ban.label(101));
+        assertEquals("Unban: Expired", ban.label(93884));
+        final HypixelBan permanent = HypixelBan.parse("You are permanently banned from this server!", 100).orElseThrow();
+        assertEquals(0, permanent.unbanAtEpochSeconds());
+        assertEquals("Unban: Never", permanent.label(101));
     }
 
     @Test

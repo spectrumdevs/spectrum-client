@@ -9,7 +9,9 @@ Free, source-available Minecraft utility mod by Spectrum Development.
 
 # Accounts
 
-Open **Accounts** on the title screen to switch profiles. **Restore** switches back to the launcher session. **Record Hypixel Bans** is off by default.
+Open **Accounts** on the title screen to switch profiles. **Restore** switches back to the launcher session.
+
+**Record Hypixel Bans** is off by default. When enabled, a Hypixel ban notice updates the matching saved profile, including a profile signed in through the launcher. Each countdown uses the unban time saved by profile UUID in `config/spectrum/altmanager/hypixel-bans.json`.
 
 The manager saves tokens in plain text in `config/spectrum/altmanager/accounts.json`. Keep that file and the `imports` folder private. Import only files for accounts you own. Deleting a saved account leaves the original import files in place.
 

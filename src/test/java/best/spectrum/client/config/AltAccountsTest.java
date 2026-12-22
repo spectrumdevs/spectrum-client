@@ -8,7 +8,9 @@
 package best.spectrum.client.config;
 
 import best.spectrum.client.alt.Credentials;
+import best.spectrum.client.alt.HypixelBan;
 import best.spectrum.client.alt.SavedAlt;
+import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -19,6 +21,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -30,6 +33,33 @@ class AltAccountsTest {
     Path root;
 
     @Test
+    void recordsLauncherProfileBeforeOpeningAccountsWithoutRewritingCredentials() throws IOException {
+        final AltAccounts setup = new AltAccounts(root);
+        setup.load();
+        final SavedAlt saved = setup.save(null, account("First", "token"));
+        setup.setRecordHypixelBans(true);
+        final Path credentials = root.resolve("accounts.json");
+        final byte[] original = Files.readAllBytes(credentials);
+
+        final AltAccounts accounts = new AltAccounts(root);
+        assertTrue(accounts.canRecordBan(saved.uuid()));
+        assertFalse(accounts.canRecordBan(UUID.randomUUID()));
+        final HypixelBan ban = HypixelBan.parse(
+                "You are temporarily banned for 29d 21h 10m 15s from this server!\n\nReason: Test", 100).orElseThrow();
+        accounts.recordBan(saved.uuid(), ban.unbanAtEpochSeconds());
+        accounts.load();
+
+        assertEquals(2581915L, accounts.accounts().getFirst().hypixelUnbanAt());
+        assertArrayEquals(original, Files.readAllBytes(credentials));
+        final JsonObject bans = JsonFile.read(root.resolve("hypixel-bans.json"));
+        assertEquals(1, bans.size());
+        assertEquals(2581915L, bans.get(saved.uuid().toString()).getAsLong());
+
+        accounts.remove(accounts.accounts());
+        assertTrue(JsonFile.read(root.resolve("hypixel-bans.json")).isEmpty());
+    }
+
+    @Test
     void banRecordingRequiresExplicitOptInAndPreservesHistoryWhenDisabled() throws IOException {
         final AltAccounts accounts = new AltAccounts(root.resolve("altmanager"));
         accounts.load();
@@ -38,7 +68,9 @@ class AltAccountsTest {
 
         accounts.recordBan(first.uuid(), 1234);
         assertFalse(accounts.recordsHypixelBans());
+        assertFalse(new AltAccounts(root.resolve("altmanager")).canRecordBan(first.uuid()));
         assertNull(accounts.accounts().getFirst().hypixelUnbanAt());
+        assertFalse(Files.exists(root.resolve("altmanager/hypixel-bans.json")));
 
         accounts.setRecordHypixelBans(true);
         accounts.load();
@@ -53,6 +85,25 @@ class AltAccountsTest {
         assertEquals(2, accounts.accounts().size());
         assertEquals(1234L, accounts.accounts().getFirst().hypixelUnbanAt());
         assertNull(accounts.accounts().getLast().hypixelUnbanAt());
+    }
+
+    @Test
+    void damagedBanFileDoesNotBlockAccountsOrLeakDeadlinesIntoCredentials() throws IOException {
+        final AltAccounts accounts = new AltAccounts(root);
+        accounts.load();
+        final SavedAlt first = accounts.save(null, account("First", "token"));
+        final SavedAlt second = accounts.save(null, account("Second", "other"));
+        accounts.setRecordHypixelBans(true);
+        final String damaged = "{\"" + first.uuid() + "\":1234,\"" + second.uuid() + "\":-1}";
+        final Path bans = Files.writeString(root.resolve("hypixel-bans.json"), damaged);
+
+        accounts.load();
+        assertEquals(2, accounts.accounts().size());
+        assertFalse(accounts.canRecordBan(first.uuid()));
+        accounts.recordBan(first.uuid(), 0);
+        accounts.setRecordHypixelBans(false);
+        assertEquals(damaged, Files.readString(bans));
+        assertFalse(Files.readString(root.resolve("accounts.json")).contains("hypixelUnbanAt"));
     }
 
     @Test
@@ -78,6 +129,8 @@ class AltAccountsTest {
         assertEquals("one", result.id());
         assertEquals("NewName", result.username());
         assertEquals(0L, result.hypixelUnbanAt());
+        assertFalse(Files.readString(file).contains("hypixelUnbanAt"));
+        assertEquals(0L, JsonFile.read(directory.resolve("hypixel-bans.json")).get(old.uuid().toString()).getAsLong());
         assertFalse(result.invalid());
         assertEquals(new Credentials("new", "rotate", "oauth", true, "Manual"), result.credentials());
         if (directory.getFileSystem().supportedFileAttributeViews().contains("posix")) {

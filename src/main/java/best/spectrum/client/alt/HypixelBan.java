@@ -60,13 +60,13 @@ public record HypixelBan(long unbanAtEpochSeconds) {
 
     public String label(long now) {
         if (unbanAtEpochSeconds == 0) {
-            return "Hypixel: permanently banned";
+            return "Unban: Never";
         }
         final long remaining = Math.max(0, unbanAtEpochSeconds - now);
         if (remaining == 0) {
-            return "Hypixel: ban expired";
+            return "Unban: Expired";
         }
-        return "Hypixel: unban in " + remaining / 86400 + "d " + remaining / 3600 % 24
+        return "Unban: " + remaining / 86400 + "d " + remaining / 3600 % 24
                 + "h " + remaining / 60 % 60 + "m " + remaining % 60 + "s";
     }
 }

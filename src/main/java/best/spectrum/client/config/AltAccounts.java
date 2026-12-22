@@ -23,7 +23,9 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public final class AltAccounts {
@@ -32,12 +34,15 @@ public final class AltAccounts {
     private static AltAccounts instance;
     private final Path directory;
     private final Path file;
+    private final Path bansFile;
     private List<SavedAlt> accounts = List.of();
     private volatile boolean recordHypixelBans;
+    private boolean bansUnavailable;
 
     AltAccounts(Path directory) {
         this.directory = directory;
         file = directory.resolve("accounts.json");
+        bansFile = directory.resolve("hypixel-bans.json");
     }
 
     public static synchronized AltAccounts getInstance() {
@@ -68,8 +73,22 @@ public final class AltAccounts {
         write(accounts, enabled);
     }
 
+    public synchronized boolean canRecordBan(UUID id) {
+        // A launcher profile can join before the Accounts screen has loaded the saved preference.
+        if (accounts.isEmpty() && Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+            try {
+                load();
+            } catch (IOException ignored) {
+                return false;
+            }
+        }
+        return recordHypixelBans && !bansUnavailable
+                && accounts.stream().anyMatch(account -> !account.isPending() && account.uuid().equals(id));
+    }
+
     public synchronized void load() throws IOException {
         recordHypixelBans = false;
+        bansUnavailable = false;
         if (directory.getFileSystem().supportedFileAttributeViews().contains("posix")) {
             Files.createDirectories(directory, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
         } else {
@@ -98,9 +117,55 @@ public final class AltAccounts {
         } catch (RuntimeException malformed) {
             throw new IOException("Invalid accounts file.");
         }
-        accounts = sorted(loaded);
+        try {
+            accounts = sorted(loadBans(loaded));
+        } catch (IOException | IllegalArgumentException | ArithmeticException invalid) {
+            // A damaged ban file must not block sign-in or be overwritten.
+            accounts = sorted(loaded);
+            bansUnavailable = true;
+        }
         recordHypixelBans = root.get("recordHypixelBans") instanceof JsonPrimitive flag
                 && flag.isBoolean() && flag.getAsBoolean();
+    }
+
+    private List<SavedAlt> loadBans(List<SavedAlt> loaded) throws IOException {
+        final JsonObject bans = Files.notExists(bansFile, LinkOption.NOFOLLOW_LINKS)
+                ? new JsonObject() : JsonFile.read(bansFile);
+        final Map<UUID, Long> deadlines = new HashMap<>();
+        for (final Map.Entry<String, JsonElement> entry : bans.entrySet()) {
+            if (!(entry.getValue() instanceof JsonPrimitive value) || !value.isNumber()) {
+                throw new IOException("Invalid ban deadline.");
+            }
+            final long deadline = value.getAsBigDecimal().longValueExact();
+            if (deadline < 0) {
+                throw new IOException("Negative ban deadline.");
+            }
+            deadlines.put(UUID.fromString(entry.getKey()), deadline);
+        }
+
+        final List<SavedAlt> result = new ArrayList<>(loaded.size());
+        boolean migrate = false;
+        for (final SavedAlt account : loaded) {
+            final Long deadline = deadlines.get(account.uuid());
+            result.add(deadline == null ? account : account.withBan(deadline));
+            if (deadline == null && account.hypixelUnbanAt() != null) {
+                migrate = true;
+            }
+        }
+        if (migrate) {
+            writeBans(result);
+        }
+        return result;
+    }
+
+    private void writeBans(List<SavedAlt> updated) throws IOException {
+        final JsonObject bans = new JsonObject();
+        for (final SavedAlt account : updated) {
+            if (account.hypixelUnbanAt() != null) {
+                bans.addProperty(account.uuid().toString(), account.hypixelUnbanAt());
+            }
+        }
+        JsonFile.writeJson(bansFile, bans);
     }
 
     public synchronized SavedAlt save(SavedAlt previous, SavedAlt account) throws IOException {
@@ -131,10 +196,14 @@ public final class AltAccounts {
     }
 
     public synchronized void recordBan(UUID id, long deadline) throws IOException {
-        if (!recordHypixelBans) return;
-        for (final SavedAlt saved : accounts) {
+        if (!recordHypixelBans || bansUnavailable) return;
+        for (int i = 0; i < accounts.size(); i++) {
+            final SavedAlt saved = accounts.get(i);
             if (!saved.isPending() && saved.uuid().equals(id)) {
-                replace(saved, saved.withBan(deadline));
+                final List<SavedAlt> updated = new ArrayList<>(accounts);
+                updated.set(i, saved.withBan(deadline));
+                writeBans(updated);
+                accounts = List.copyOf(updated);
                 return;
             }
         }
@@ -152,6 +221,9 @@ public final class AltAccounts {
         final List<SavedAlt> updated = new ArrayList<>(accounts);
         if (updated.removeAll(selected)) {
             write(updated);
+            if (!bansUnavailable && selected.stream().anyMatch(account -> account.hypixelUnbanAt() != null)) {
+                writeBans(updated);
+            }
         }
     }
 
@@ -166,6 +238,10 @@ public final class AltAccounts {
         final JsonArray entries = new JsonArray();
         for (final SavedAlt account : updated) {
             final JsonObject entry = GSON.toJsonTree(account).getAsJsonObject();
+            // Drop old inline deadlines on the next account save, after migration succeeded.
+            if (!bansUnavailable) {
+                entry.remove("hypixelUnbanAt");
+            }
             final JsonObject credentials = entry.remove("credentials").getAsJsonObject();
             credentials.remove("usernameHint");
             entry.asMap().putAll(credentials.asMap());
