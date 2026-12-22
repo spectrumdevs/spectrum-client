@@ -26,7 +26,6 @@ final class KeybindControl extends SettingControl {
     private static final float HINT_SIZE = 10;
     private static final float MAX_BUTTON_WIDTH = 106;
     private static final float BUTTON_PADDING = 4;
-    private static final float CAPTION_LINE = 14;
 
     private final KeybindSetting value;
     private final Object highlight = new Object();
@@ -35,8 +34,10 @@ final class KeybindControl extends SettingControl {
     private Keybind lastBind;
     private String lastCaption;
     private String measuredCaption;
+    private int fontRevision;
     private List<String> captionLines = List.of();
     private float rowHeight = ROW_HEIGHT;
+    private float captionLine;
     private float buttonWidth;
 
     KeybindControl(KeybindSetting value) {
@@ -74,24 +75,26 @@ final class KeybindControl extends SettingControl {
                 candidate != null ? ACCENT : mix(BORDER, FOCUS, border));
         try (final GuiCanvas.Clip clip = paint.clip(buttonX + BUTTON_PADDING, buttonY,
                 Math.max(0, buttonWidth - 2 * BUTTON_PADDING), buttonHeight)) {
-            float baseline = buttonY + (buttonHeight - captionLines.size() * CAPTION_LINE) / 2
-                    + FontRenderer.baseline(TEXT_SIZE, FontRenderer.Weight.REGULAR, CAPTION_LINE);
+            float baseline = buttonY + (buttonHeight - captionLines.size() * captionLine) / 2
+                    + FontRenderer.baseline(TEXT_SIZE, FontRenderer.Weight.REGULAR, captionLine);
             for (String line : captionLines) {
                 paint.text(line, buttonX + BUTTON_PADDING, baseline, TEXT_SIZE, FontRenderer.Weight.REGULAR, TEXT);
-                baseline += CAPTION_LINE;
+                baseline += captionLine;
             }
         }
         if (hintProgress > 0) {
             try (final GuiCanvas.Clip clip = paint.clip(x, y + rowHeight, width, HINT_HEIGHT * hintProgress)) {
-                paint.text(HINT, x, y + rowHeight + FontRenderer.baseline(HINT_SIZE, FontRenderer.Weight.REGULAR,
-                        HINT_HEIGHT), HINT_SIZE, FontRenderer.Weight.REGULAR, MUTED);
+                final float size = Math.min(HINT_SIZE, labelSize(HINT, FontRenderer.Weight.REGULAR, width));
+                paint.text(HINT, x, y + rowHeight + FontRenderer.baseline(size, FontRenderer.Weight.REGULAR,
+                        HINT_HEIGHT), size, FontRenderer.Weight.REGULAR, MUTED);
             }
         }
     }
 
     private void measureCaption() {
         String caption = caption();
-        if (caption.equals(measuredCaption)) return;
+        if (fontRevision == FontRenderer.revision() && caption.equals(measuredCaption)) return;
+        fontRevision = FontRenderer.revision();
         measuredCaption = caption;
         buttonWidth = Math.min(MAX_BUTTON_WIDTH, textWidth(caption) + 2 * BUTTON_PADDING);
         float available = buttonWidth - 2 * BUTTON_PADDING + 0.01f;
@@ -108,7 +111,8 @@ final class KeybindControl extends SettingControl {
         }
         lines.add(caption.substring(start));
         captionLines = List.copyOf(lines);
-        rowHeight = ROW_HEIGHT + (captionLines.size() - 1) * CAPTION_LINE;
+        captionLine = Math.max(14, FontRenderer.scaledSize(TEXT_SIZE) + 2);
+        rowHeight = ROW_HEIGHT + (captionLines.size() - 1) * captionLine;
     }
 
     private static float textWidth(String caption) {

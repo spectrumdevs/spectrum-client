@@ -88,6 +88,7 @@ public final class Dropdown<T> extends SettingControl {
     private float arrowInset = 6;
     private float arrowSlot = 6;
     private float textWidth = -1;
+    private int fontRevision;
     private float clearWidth = 39;
     private String summary = "Select";
     private T summaryValue;
@@ -215,8 +216,10 @@ public final class Dropdown<T> extends SettingControl {
             rowHeight += optionHeight;
             return;
         }
-        if (textWidth < 0) {
+        final int revision = FontRenderer.revision();
+        if (textWidth < 0 || fontRevision != revision) {
             textWidth = FontRenderer.width(summary, TEXT_SIZE, Weight.REGULAR);
+            fontRevision = revision;
         }
         float pixel = context.pixel();
         float triggerPadding = gap + triggerTrailingSpace();

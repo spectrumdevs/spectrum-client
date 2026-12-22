@@ -24,7 +24,8 @@ import java.util.regex.Pattern;
 public abstract class Module {
     public enum Capability {
         TOGGLEABLE,
-        SETTINGS_ONLY
+        SETTINGS_ONLY,
+        ALWAYS_ON
     }
 
     private static final Pattern PASCAL_CASE = Pattern.compile("[A-Z][A-Za-z0-9]*");
@@ -55,7 +56,7 @@ public abstract class Module {
     }
 
     protected Module(String name, String description, Capability capability) {
-        this(name, description, capability, false);
+        this(name, description, capability, capability == Capability.ALWAYS_ON);
     }
 
     private Module(String name, String description, Capability capability, boolean enabledByDefault) {
@@ -68,6 +69,7 @@ public abstract class Module {
         this.description = Objects.requireNonNull(description);
         this.capability = Objects.requireNonNull(capability);
         this.enabledByDefault = enabledByDefault;
+        enabled = capability == Capability.ALWAYS_ON;
     }
 
     protected final void addSettings(Setting<?>... settings) {
@@ -152,7 +154,7 @@ public abstract class Module {
     }
 
     public final boolean isEligibleForEvents() {
-        return isToggleable() && enabled && !transitioning;
+        return enabled && !transitioning;
     }
 
     public final boolean enabledByDefault() {
@@ -192,7 +194,7 @@ public abstract class Module {
     }
 
     final void register(ModuleCategory category) {
-        if (isToggleable()) {
+        if (capability != Capability.SETTINGS_ONLY) {
             EventManager.getInstance().register(this);
         }
         groups = groups();

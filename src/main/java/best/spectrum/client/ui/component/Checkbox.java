@@ -10,12 +10,18 @@ package best.spectrum.client.ui.component;
 import best.spectrum.client.module.setting.BooleanSetting;
 import best.spectrum.client.util.animation.AnimationManager.Motion;
 import best.spectrum.client.util.render.GuiCanvas;
+import best.spectrum.client.util.render.font.FontRenderer;
+import best.spectrum.client.util.render.font.FontRenderer.Weight;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.input.KeyEvent;
 
 final class Checkbox extends SettingControl {
     private final BooleanSetting value;
     private final Object highlight = new Object();
+    private float measuredWidth = -1;
+    private int fontRevision;
+    private String firstLine;
+    private String secondLine;
 
     Checkbox(BooleanSetting value) {
         super(value);
@@ -23,12 +29,43 @@ final class Checkbox extends SettingControl {
     }
 
     @Override
+    public float height() {
+        if (width != measuredWidth || fontRevision != FontRenderer.revision()) {
+            measuredWidth = width;
+            fontRevision = FontRenderer.revision();
+            final String label = value.displayName();
+            firstLine = label;
+            secondLine = null;
+            if (FontRenderer.width(label, TEXT_SIZE, Weight.REGULAR) > width - 18) {
+                final int split = label.lastIndexOf(' ', label.length() / 2);
+                if (split > 0) {
+                    firstLine = label.substring(0, split);
+                    secondLine = label.substring(split + 1);
+                }
+            }
+        }
+        return secondLine == null ? ROW_HEIGHT : 2 * FontRenderer.scaledSize(TEXT_SIZE) + 6;
+    }
+
+    @Override
+    public float focusY() {
+        return y + height() / 2;
+    }
+
+    @Override
     public void draw(GuiCanvas paint, Context context, float mouseX, float mouseY) {
         boolean hovered = contains(mouseX, mouseY);
         float side = paint.snap(12);
         float checkX = x + width - side;
-        float checkY = y + (ROW_HEIGHT - side) / 2;
-        drawLabel(paint, width - side - 6);
+        float checkY = focusY() - side / 2;
+        float labelWidth = width - side - 6;
+        if (secondLine == null) {
+            drawLabel(paint, labelWidth);
+        } else {
+            final float line = height() / 2;
+            drawLabel(paint, firstLine, labelWidth, y, line);
+            drawLabel(paint, secondLine, labelWidth, y + line, line);
+        }
         float checked = context.animations().animate(this, value.get(), Motion.STANDARD);
         float border = context.animations().animate(highlight, hovered || context.focused(this), Motion.HOVER_COLOR);
         checkbox(paint, checkX, checkY, checked, border);

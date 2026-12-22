@@ -8,6 +8,7 @@
 package best.spectrum.client.mixin;
 
 import best.spectrum.client.event.EventManager;
+import best.spectrum.client.event.FrameStartEvent;
 import best.spectrum.client.event.RendererShutdownEvent;
 import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.impl.render.modules.ViewBobbing;
@@ -40,6 +41,11 @@ abstract class GameRendererMixin {
     private Minecraft minecraft;
     @Unique
     private GuiCompositor spectrum$clickGuiCompositor;
+
+    @Inject(method = "extract", at = @At("HEAD"))
+    private void spectrum$frameStart(CallbackInfo ci) {
+        EventManager.getInstance().post(new FrameStartEvent(minecraft));
+    }
 
     @ModifyExpressionValue(method = "renderLevel", at = @At(value = "FIELD",
             target = "Lnet/minecraft/client/renderer/state/OptionsRenderState;bobView:Z", opcode = Opcodes.GETFIELD))

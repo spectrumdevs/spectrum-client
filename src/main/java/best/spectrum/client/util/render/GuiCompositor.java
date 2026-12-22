@@ -7,7 +7,6 @@
 
 package best.spectrum.client.util.render;
 
-import best.spectrum.client.util.render.font.FontRenderer;
 import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -36,7 +35,6 @@ public final class GuiCompositor implements AutoCloseable {
         Window window = minecraft.getWindow();
         TextureSetup backdrop = blur.capture(gameRenderer.mainRenderTarget(), window.getPixelDensity());
         final GuiViewport viewport = GuiViewport.of(window, scalePercent);
-        FontRenderer.beginFrame();
         final PixelGraphics graphics = new PixelGraphics(minecraft, state,
                 Math.round(viewport.designX(minecraft.mouseHandler.getScaledXPos(window)) * viewport.pixelScale()),
                 Math.round(viewport.designY(minecraft.mouseHandler.getScaledYPos(window)) * viewport.pixelScale()));

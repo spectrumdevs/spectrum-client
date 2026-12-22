@@ -10,11 +10,13 @@ package best.spectrum.client.module.impl.client;
 import best.spectrum.client.module.ModuleCategory;
 import best.spectrum.client.module.ModuleRegistry;
 import best.spectrum.client.module.impl.client.modules.ClickGUI;
+import best.spectrum.client.module.impl.client.modules.UI;
 
 public final class ClientRegistry extends ModuleRegistry {
     public ClientRegistry() {
         super(ModuleCategory.CLIENT);
 
         register(new ClickGUI());
+        register(new UI());
     }
 }

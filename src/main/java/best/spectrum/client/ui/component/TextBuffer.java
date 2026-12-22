@@ -264,13 +264,14 @@ public final class TextBuffer {
             scrollToCaret(displayed, displayedCaret);
         }
         float left = origin(displayed, focused);
-        float textTop = y + (height - size) / 2;
+        float textHeight = FontRenderer.scaledSize(size);
+        float textTop = y + (height - textHeight) / 2;
         float baseline = y + FontRenderer.baseline(size, FontRenderer.Weight.REGULAR, height);
         try (final GuiCanvas.Clip clip = paint.clip(x, y, width, height)) {
             if (showPreedit) {
                 float begin = left + measure(displayed.substring(0, start));
                 float end = left + measure(displayed.substring(0, start + composition.length()));
-                paint.rect(begin, textTop + size, end - begin, paint.pixel(), PREEDIT);
+                paint.rect(begin, textTop + textHeight, end - begin, paint.pixel(), PREEDIT);
                 if (compositionSelection > 0) {
                     highlight(paint, displayed, left, textTop, displayedCaret,
                             displayedCaret + compositionSelection);
@@ -281,7 +282,7 @@ public final class TextBuffer {
             paint.text(displayed, left, baseline, size, FontRenderer.Weight.REGULAR, color);
             if (focused && (showPreedit || (System.nanoTime() - blinkStart) / BLINK_NANOS % 2 == 0)) {
                 float caretX = left + measure(displayed.substring(0, displayedCaret));
-                paint.rect(caretX, textTop, paint.pixel(), size, color);
+                paint.rect(caretX, textTop, paint.pixel(), textHeight, color);
             }
         }
     }
@@ -289,7 +290,7 @@ public final class TextBuffer {
     private void highlight(GuiCanvas paint, String displayed, float left, float top, int start, int end) {
         float begin = left + measure(displayed.substring(0, start));
         float finish = left + measure(displayed.substring(0, end));
-        paint.rect(begin, top, finish - begin, size, SELECTION);
+        paint.rect(begin, top, finish - begin, FontRenderer.scaledSize(size), SELECTION);
     }
 
     public SettingControl.ImeBounds imeBounds() {

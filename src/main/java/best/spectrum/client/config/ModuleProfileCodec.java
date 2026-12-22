@@ -10,6 +10,7 @@ package best.spectrum.client.config;
 import best.spectrum.client.module.Module;
 import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.impl.client.modules.ClickGUI;
+import best.spectrum.client.module.impl.client.modules.UI;
 import best.spectrum.client.module.input.Keybind;
 import best.spectrum.client.module.setting.Setting;
 import best.spectrum.client.module.setting.SettingGroup;
@@ -118,7 +119,12 @@ final class ModuleProfileCodec {
         boolean malformed = encoded != null && !encoded.isJsonObject();
         for (final SettingGroup group : module.groups()) {
             for (final Setting<?> setting : group.settings()) {
-                final JsonElement value = settings.get(setting.id());
+                JsonElement value = settings.get(setting.id());
+                // Older profiles expressed Minecraft's font size relative to a nine-unit line.
+                if (value == null && module instanceof UI && setting.id().equals("font-scale")
+                        && settings.get("size") instanceof JsonPrimitive size && size.isNumber()) {
+                    value = new JsonPrimitive(Math.round(size.getAsDouble() * 100 / 9));
+                }
                 final SettingsJsonCodec.Decoded<Runnable> decoded = SettingsJsonCodec.decode(setting, value);
                 malformed |= decoded.malformed();
                 updates.add(decoded.value());
@@ -132,6 +138,10 @@ final class ModuleProfileCodec {
     }
 
     void encode(JsonObject target, Profile previous) {
+        if (target.get("ui") instanceof JsonObject ui && ui.get("settings") instanceof JsonObject font) {
+            font.remove("size");
+        }
+
         final JsonObject encoded = new JsonObject();
         final JsonArray clones = new JsonArray();
         for (final Module module : modules.modules()) {

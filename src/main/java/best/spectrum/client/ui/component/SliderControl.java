@@ -79,16 +79,12 @@ abstract class SliderControl<T extends Number & Comparable<T>> extends SettingCo
     public void draw(GuiCanvas paint, Context context, float mouseX, float mouseY) {
         EntryLayout layout = layoutEntries();
         float labelWidth = layout.lowerX() - x - 6;
-        float baseline = editorY() + FontRenderer.baseline(TEXT_SIZE, FontRenderer.Weight.REGULAR, valueHeight);
-        if (labelWidth > 0) {
-            try (final GuiCanvas.Clip clip = paint.clip(x, editorY(), labelWidth, valueHeight)) {
-                paint.text(setting().displayName(), x, baseline, TEXT_SIZE, FontRenderer.Weight.REGULAR, TEXT);
-            }
-        }
+        drawLabel(paint, setting().displayName(), labelWidth, editorY(), valueHeight);
         boolean focused = context.focused(this);
         drawEditor(paint, lowerEditor, Endpoint.LOWER, layout.lowerX(), layout.lowerWidth(), focused, mouseX, mouseY);
         if (upperEditor != null) {
             drawEditor(paint, upperEditor, Endpoint.UPPER, layout.upperX(), layout.upperWidth(), focused, mouseX, mouseY);
+            float baseline = editorY() + FontRenderer.baseline(TEXT_SIZE, FontRenderer.Weight.REGULAR, valueHeight);
             paint.text(SEPARATOR, layout.upperX() - layout.separatorWidth() - GAP,
                     baseline, TEXT_SIZE, FontRenderer.Weight.REGULAR, ACCENT);
         }
@@ -398,7 +394,7 @@ abstract class SliderControl<T extends Number & Comparable<T>> extends SettingCo
     }
 
     private static String fitCaption(String caption, float width) {
-        if (textWidth(caption) <= width) return caption;
+        if (textWidth(caption) <= width + 0.01f) return caption;
         String ellipsis = "…";
         float limit = width - textWidth(ellipsis);
         for (int end = caption.length(); end > 0; end = caption.offsetByCodePoints(end, -1)) {

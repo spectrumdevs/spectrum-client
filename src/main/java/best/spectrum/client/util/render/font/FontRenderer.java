@@ -47,6 +47,9 @@ public final class FontRenderer {
             .withCull(false)
             .build());
     private static FontRenderer instance;
+    private static String family = SystemFonts.BUNDLED;
+    private static float fontScale = 1;
+    private static int revision;
 
     private final long library;
     private final EnumMap<Weight, FontFace> faces = new EnumMap<>(Weight.class);
@@ -80,15 +83,32 @@ public final class FontRenderer {
         }
     }
 
+    public static int revision() {
+        return revision;
+    }
+
+    public static float scaledSize(float size) {
+        return size * fontScale;
+    }
+
     public static void flushGlyphs() {
         if (instance != null) {
             instance.atlas.flush();
         }
     }
 
-    public static void beginFrame() {
-        if (instance != null) {
+    // Swap faces before extraction so every text run in this frame uses the same metrics and live textures.
+    public static void beginFrame(String selectedFamily, float scale) {
+        final boolean changedFamily = !family.equals(selectedFamily);
+        if (changedFamily) {
+            close();
+            family = selectedFamily;
+        } else if (instance != null) {
             instance.atlas.beginFrame();
+        }
+        if (changedFamily || scale != fontScale) {
+            fontScale = scale;
+            revision++;
         }
     }
 
@@ -120,18 +140,19 @@ public final class FontRenderer {
             }
             count++;
         }
-        return advance * size + Math.max(0, count - 1) * letterSpacing;
+        return advance * scaledSize(size) + Math.max(0, count - 1) * letterSpacing;
     }
 
     public static float baseline(float size, Weight weight, float lineHeight) {
-        return lineHeight * 0.5f + font().face(weight).lineCenterToBaseline() * size;
+        return lineHeight * 0.5f + font().face(weight).lineCenterToBaseline() * scaledSize(size);
     }
 
     public static InkBounds inkBounds(String text, float size, Weight weight) {
         return inkBounds(text, size, weight, 0);
     }
 
-    public static InkBounds inkBounds(String text, float size, Weight weight, float letterSpacing) {
+    public static InkBounds inkBounds(String text, float logicalSize, Weight weight, float letterSpacing) {
+        final float size = scaledSize(logicalSize);
         if (text.isEmpty() || !validSize(size)) {
             return new InkBounds(0, 0, 0, 0);
         }
@@ -177,8 +198,9 @@ public final class FontRenderer {
         draw(graphics, text, x, baselineY, size, weight, argb, 0);
     }
 
-    public static void draw(GuiGraphicsExtractor graphics, String text, float x, float baselineY, float size,
+    public static void draw(GuiGraphicsExtractor graphics, String text, float x, float baselineY, float logicalSize,
                             Weight weight, int argb, float letterSpacing) {
+        final float size = scaledSize(logicalSize);
         if ((argb >>> 24) == 0 || text.isEmpty() || !validSize(size) || !Float.isFinite(x)
                 || !Float.isFinite(baselineY) || !Float.isFinite(letterSpacing)) {
             return;
@@ -279,7 +301,10 @@ public final class FontRenderer {
     }
 
     private FontFace face(Weight weight) {
-        return faces.computeIfAbsent(weight, key -> new FreeTypeFace(library, key.filename));
+        return faces.computeIfAbsent(weight, key -> {
+            final FontFace system = SystemFonts.open(family, key);
+            return system != null ? system : new FreeTypeFace(library, key.filename);
+        });
     }
 
     private static boolean validSize(float size) {
