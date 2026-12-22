@@ -21,6 +21,8 @@ import best.spectrum.client.ui.clickgui.DropdownPanel.GroupLayout;
 import best.spectrum.client.ui.clickgui.DropdownPanel.Row;
 import best.spectrum.client.ui.clickgui.DropdownPanel.RowLayout;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
+import best.spectrum.client.ui.component.ActionButton;
+import best.spectrum.client.ui.component.Dropdown;
 import best.spectrum.client.ui.component.SettingControl;
 import best.spectrum.client.ui.component.SettingControl.ImeBounds;
 import best.spectrum.client.ui.component.TextBuffer;
@@ -74,6 +76,9 @@ public final class ClickGuiOverlay {
     private final Map<SettingControl, Row> controlOwners = new IdentityHashMap<>();
     private final SearchBar search = new SearchBar();
     private final SettingControl.Context context = new ControlContext();
+    private final CategoryPanel clonePanel;
+    private final ActionButton cloneButton = new ActionButton("Clone Module", this::openClonePicker);
+    private List<Module> clones;
 
     private int shiftOpener = -1;
     private GuiViewport viewport;
@@ -108,10 +113,13 @@ public final class ClickGuiOverlay {
         config = ConfigManager.getInstance();
         final ClickGuiState state = config.clickGuiState();
         for (ModuleCategory category : modules.categories()) {
-            final CategoryPanel panel = new CategoryPanel(category, modules.modules(category), state);
+            final CategoryPanel panel = new CategoryPanel(category, modules.modules(category), state, this::removeClone);
             panels.put(category, panel);
             panel.collectOwners(controlOwners);
         }
+        clonePanel = panels.get(ModuleCategory.CLONE);
+        clonePanel.footer = cloneButton;
+        clones = modules.modules(ModuleCategory.CLONE);
         for (ModuleCategory category : state.stack()) {
             stack.add(panels.get(category));
         }
@@ -129,6 +137,7 @@ public final class ClickGuiOverlay {
         modifiers = 0;
         animations.clear();
         animations.beginFrame(config.clickGuiSettings().animationsEnabled());
+        refreshClones(config.clickGuiState());
         layout(currentViewport());
         if (searchOpen) {
             context.focus(search);
@@ -569,6 +578,51 @@ public final class ClickGuiOverlay {
         }
     }
 
+    private void openClonePicker() {
+        final List<Module> choices = modules.modules().stream().filter(modules::canClone)
+                .sorted(CategoryPanel.MODULE_ORDER).toList();
+        clonePanel.footer = new Dropdown<>("Search modules", choices, Module::name, Module::id, this::cloneModule);
+        context.focus(clonePanel.footer);
+        layout(viewport);
+        clonePanel.revealFooter(viewport);
+    }
+
+    private void cloneModule(Module source) {
+        final Module clone = config.cloneModule(source);
+        if (searchOpen) {
+            clearSearch();
+        }
+        refreshClones(snapshot());
+        layout(viewport);
+        for (final RowLayout row : clonePanel.rowLayouts()) {
+            if (row.row() instanceof ModuleRow entry && entry.module == clone) {
+                keyboardFocus = entry;
+                focusVisible = true;
+                clonePanel.reveal(viewport, row.face().y() + row.face().height() / 2);
+                break;
+            }
+        }
+    }
+
+    private void removeClone(Module clone) {
+        context.focus(null);
+        modules.removeClone(clone);
+        config.saveActiveAfterChange();
+        refreshClones(snapshot());
+        layout(viewport);
+    }
+
+    private void refreshClones(ClickGuiState state) {
+        final List<Module> current = modules.modules(ModuleCategory.CLONE);
+        if (clones.equals(current)) return;
+
+        controlOwners.values().removeIf(row -> row instanceof ModuleRow entry && entry.module.isClone());
+        clones = current;
+        clonePanel.setModules(clones, state, this::removeClone);
+        clonePanel.filter(needle);
+        clonePanel.collectOwners(controlOwners);
+    }
+
     private void moveKeyboardFocus(boolean backward) {
         List<FocusTarget> targets = new ArrayList<>();
         for (DropdownPanel panel : panels.values()) {
@@ -595,6 +649,9 @@ public final class ClickGuiOverlay {
                             }
                         }
                     }
+                }
+                if (panel.footer != null) {
+                    targets.add(new FocusTarget(panel, panel.footer, panel.footer.focusY()));
                 }
             }
         }
@@ -633,9 +690,9 @@ public final class ClickGuiOverlay {
 
     private void revealFocusedControl() {
         final Row owner = controlOwners.get(focus);
-        if (owner != null) {
+        if (owner != null || focus == clonePanel.footer) {
             layout(currentViewport());
-            final DropdownPanel panel = panelOf(owner);
+            final DropdownPanel panel = owner == null ? clonePanel : panelOf(owner);
             bringPanelIntoView(panel);
             panel.reveal(viewport, focus.focusY());
         }
@@ -848,6 +905,9 @@ public final class ClickGuiOverlay {
     }
 
     private boolean eligible(SettingControl control) {
+        if (control == clonePanel.footer) {
+            return !clonePanel.folded;
+        }
         if (control == search) {
             return searchOpen;
         }
@@ -923,6 +983,9 @@ public final class ClickGuiOverlay {
             focus = control;
             if (previous != null) {
                 dispatch(previous, () -> previous.blur(this));
+                if (previous == clonePanel.footer) {
+                    clonePanel.footer = cloneButton;
+                }
             }
             if (control != null) {
                 keyboardFocus = null;
@@ -996,7 +1059,7 @@ public final class ClickGuiOverlay {
         }
 
         private boolean resetsSetting(int button) {
-            return !overSearch && control != null && button == MOUSE_BUTTON_MIDDLE;
+            return !overSearch && control != null && control.setting() != null && button == MOUSE_BUTTON_MIDDLE;
         }
     }
 

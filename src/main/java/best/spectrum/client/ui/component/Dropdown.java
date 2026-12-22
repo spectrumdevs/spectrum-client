@@ -29,6 +29,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import static com.mojang.blaze3d.platform.InputConstants.KEY_DOWN;
@@ -59,6 +61,7 @@ public final class Dropdown<T> extends SettingControl {
     private final Supplier<List<T>> choices;
     private final Registry<T> registry;
     private final String placeholder;
+    private final Consumer<T> action;
     private final TextBuffer filter = new TextBuffer();
 
     private List<Option<T>> options;
@@ -97,12 +100,29 @@ public final class Dropdown<T> extends SettingControl {
         this.choices = choices;
         this.registry = registry;
         this.placeholder = placeholder;
+        action = null;
         this.expanded = expanded;
         reveal = expanded ? 1 : 0;
         if (state != null) {
             filter.set(placeholder == null ? "" : state.filter());
             firstRow = (int) Math.round(state.scroll());
         }
+    }
+
+    public Dropdown(String placeholder, List<T> choices, Function<T, String> label, Function<T, String> id,
+                    Consumer<T> action) {
+        super(null);
+        single = null;
+        multiple = null;
+        registry = null;
+        this.choices = null;
+        this.placeholder = placeholder;
+        this.action = action;
+        options = choices.stream().map(value -> option(value, label.apply(value), id.apply(value))).toList();
+        filterChanged();
+        expanded = true;
+        reveal = 1;
+        focus = Focus.FILTER;
     }
 
     public static Dropdown<?> create(Setting<?> setting, ClickGuiState.ChoiceList state, boolean expanded) {
@@ -180,6 +200,10 @@ public final class Dropdown<T> extends SettingControl {
         gap = context.snap(3);
         inset = context.snap(4);
         railWidth = context.snap(6);
+        if (action != null) {
+            rowHeight = topMargin = bottomMargin = 0;
+            return;
+        }
         arrowInset = context.snap(6);
         arrowSlot = context.snap(6);
         if (single != null && !Objects.equals(summaryValue, single.get())) {
@@ -220,7 +244,8 @@ public final class Dropdown<T> extends SettingControl {
 
     @Override
     public void focusEntered(Context context, boolean backward) {
-        final Focus next = backward && expanded ? lastFocus() : Focus.TRIGGER;
+        final Focus first = action == null ? Focus.TRIGGER : Focus.FILTER;
+        final Focus next = backward && expanded ? lastFocus() : first;
         if (next == Focus.OPTION) {
             focusOptions();
         } else {
@@ -241,18 +266,20 @@ public final class Dropdown<T> extends SettingControl {
     @SuppressWarnings("try")
     public void draw(GuiCanvas paint, Context context, float mouseX, float mouseY) {
         boolean focused = context.focused(this);
-        final float buttonX = triggerX();
-        final float buttonY = paint.snap(triggerY());
-        final float buttonWidth = triggerWidth();
-        final boolean textChoice = isTextChoice();
-        drawLabel(paint, setting().displayName(),
-                textChoice ? width : Math.max(0, width - buttonWidth - arrowInset),
-                textChoice ? rowHeight - optionHeight - topMargin : ROW_HEIGHT);
-        boolean highlight = (focused && focus == Focus.TRIGGER) || hitTrigger(mouseX, mouseY);
-        frame(paint, buttonX, buttonY, buttonWidth, optionHeight, highlight);
-        text(paint, summary, buttonX + gap, buttonY, triggerCaptionWidth(), optionHeight, TEXT,
-                textChoice ? MIN_CHOICE_TEXT_SIZE : TEXT_SIZE);
-        drawArrow(paint, buttonX + buttonWidth - arrowInset - arrowSlot / 2, buttonY + optionHeight / 2);
+        if (action == null) {
+            final float buttonX = triggerX();
+            final float buttonY = paint.snap(triggerY());
+            final float buttonWidth = triggerWidth();
+            final boolean textChoice = isTextChoice();
+            drawLabel(paint, setting().displayName(),
+                    textChoice ? width : Math.max(0, width - buttonWidth - arrowInset),
+                    textChoice ? rowHeight - optionHeight - topMargin : ROW_HEIGHT);
+            boolean highlight = (focused && focus == Focus.TRIGGER) || hitTrigger(mouseX, mouseY);
+            frame(paint, buttonX, buttonY, buttonWidth, optionHeight, highlight);
+            text(paint, summary, buttonX + gap, buttonY, triggerCaptionWidth(), optionHeight, TEXT,
+                    textChoice ? MIN_CHOICE_TEXT_SIZE : TEXT_SIZE);
+            drawArrow(paint, buttonX + buttonWidth - arrowInset - arrowSlot / 2, buttonY + optionHeight / 2);
+        }
         if (reveal <= 0) {
             return;
         }
@@ -335,7 +362,7 @@ public final class Dropdown<T> extends SettingControl {
                 paint.rect(listX, rowY, contentWidth, optionHeight, OPTION_HIGHLIGHT);
             }
             float nameX = listX + inset;
-            if (!textChoice) {
+            if (action == null && !textChoice) {
                 checkbox(paint, nameX, paint.snap(rowY + (optionHeight - paint.snap(12)) / 2),
                         checked, highlighted, active);
                 nameX += paint.snap(12) + paint.snap(6);
@@ -475,14 +502,18 @@ public final class Dropdown<T> extends SettingControl {
             return key == KEY_ESCAPE || key == KEY_TAB || event.isSelection();
         }
         if (key == KEY_ESCAPE && expanded) {
-            toggle();
+            if (action == null) {
+                toggle();
+            } else {
+                context.clearFocus(this);
+            }
             return true;
         }
         if (key == KEY_TAB && expanded) {
             return traverse(event.hasShiftDown());
         }
         if (focus == Focus.FILTER) {
-            if (event.isConfirmation() && isTextChoice() && shortcuts == 0) {
+            if (event.isConfirmation() && (action != null || isTextChoice() && shortcuts == 0)) {
                 if (!event.repeat()) {
                     choose(context, firstRow, true);
                 }
@@ -535,7 +566,7 @@ public final class Dropdown<T> extends SettingControl {
 
     @Override
     public boolean charTyped(Context context, String input) {
-        if (isTextChoice() && focus == Focus.OPTION) {
+        if ((action != null || isTextChoice()) && focus == Focus.OPTION) {
             moveFocus(Focus.FILTER);
         }
         if (focus == Focus.FILTER) {
@@ -581,7 +612,7 @@ public final class Dropdown<T> extends SettingControl {
     }
 
     private String searchKey(String text) {
-        return isTextChoice() ? TextBuffer.searchKey(text) : text.toLowerCase(Locale.ROOT);
+        return action != null || isTextChoice() ? TextBuffer.searchKey(text) : text.toLowerCase(Locale.ROOT);
     }
 
     private void filterChanged() {
@@ -644,6 +675,11 @@ public final class Dropdown<T> extends SettingControl {
             return;
         }
         T value = matches.get(index).value();
+        if (action != null) {
+            context.clearFocus(this);
+            action.accept(value);
+            return;
+        }
         if (single != null) {
             final boolean changed = !Objects.equals(single.get(), value);
             if (changed) {
@@ -691,13 +727,13 @@ public final class Dropdown<T> extends SettingControl {
     }
 
     private boolean isSelected(T value) {
-        return single != null ? Objects.equals(value, single.get()) : multiple.get().contains(value);
+        return single != null ? Objects.equals(value, single.get()) : multiple != null && multiple.get().contains(value);
     }
 
     private boolean traverse(boolean backward) {
         final Focus next = backward ? switch (focus) {
             case TRIGGER -> null;
-            case FILTER -> Focus.TRIGGER;
+            case FILTER -> action == null ? Focus.TRIGGER : null;
             case OPTION -> placeholder != null ? Focus.FILTER : Focus.TRIGGER;
             case CLEAR -> !matches.isEmpty() ? Focus.OPTION : placeholder != null ? Focus.FILTER : Focus.TRIGGER;
         } : switch (focus) {

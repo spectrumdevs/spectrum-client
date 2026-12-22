@@ -178,11 +178,21 @@ public abstract class SettingControl {
     }
 
     protected final void drawLabel(GuiCanvas paint, String label, float maxWidth, float rowHeight) {
+        drawLabel(paint, label, maxWidth, y, rowHeight);
+    }
+
+    protected final void drawLabel(GuiCanvas paint, String label, float maxWidth, float top, float rowHeight) {
         if (maxWidth <= 0) return;
-        try (final GuiCanvas.Clip clip = paint.clip(x, y, maxWidth, rowHeight)) {
-            paint.text(label, x, y + FontRenderer.baseline(TEXT_SIZE, FontRenderer.Weight.REGULAR, rowHeight),
-                    TEXT_SIZE, FontRenderer.Weight.REGULAR, TEXT);
+        final float size = labelSize(label, FontRenderer.Weight.REGULAR, maxWidth);
+        try (final GuiCanvas.Clip clip = paint.clip(x, top, maxWidth, rowHeight)) {
+            paint.text(label, x, top + FontRenderer.baseline(size, FontRenderer.Weight.REGULAR, rowHeight),
+                    size, FontRenderer.Weight.REGULAR, TEXT);
         }
+    }
+
+    protected static float labelSize(String label, FontRenderer.Weight weight, float width) {
+        final float advance = FontRenderer.width(label, TEXT_SIZE, weight);
+        return advance > width ? Math.max(8, TEXT_SIZE * width / advance) : TEXT_SIZE;
     }
 
     protected static boolean hit(float mouseX, float mouseY, float left, float top, float width, float height) {

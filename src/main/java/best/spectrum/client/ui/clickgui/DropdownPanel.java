@@ -10,6 +10,7 @@ package best.spectrum.client.ui.clickgui;
 import best.spectrum.client.config.ClickGuiState;
 import best.spectrum.client.module.setting.Setting;
 import best.spectrum.client.module.setting.SettingGroup;
+import best.spectrum.client.ui.component.ActionButton;
 import best.spectrum.client.ui.component.SettingControl;
 import best.spectrum.client.util.animation.AnimationManager.Motion;
 import best.spectrum.client.util.render.GuiCanvas;
@@ -49,6 +50,7 @@ class DropdownPanel {
     List<Row> rows;
     final String title;
     List<Row> filteredRows;
+    SettingControl footer;
     ClickGuiState.Position position;
     boolean folded;
     float scroll;
@@ -66,6 +68,7 @@ class DropdownPanel {
     private Rect list;
     private Rect scrollbar;
     private Rect thumb;
+    private ControlLayout footerLayout;
     private List<RowLayout> rowLayouts = List.of();
 
     DropdownPanel(String title, ClickGuiState.Panel saved, List<? extends Row> rows) {
@@ -142,6 +145,9 @@ class DropdownPanel {
         for (Row row : filteredRows) {
             row.sample(context);
         }
+        if (footer != null) {
+            footer.sample(context);
+        }
         scroll = Math.max(0, view.snap(scroll));
         float scrollWidth = 0;
         float contentHeight = layoutContents(view, header.width());
@@ -186,6 +192,15 @@ class DropdownPanel {
             y += settings.height();
         }
         rowLayouts = nextRows;
+        footerLayout = null;
+        if (footer != null) {
+            final float inset = view.snap(5);
+            final Rect bounds = new Rect(header.x() + inset, y + inset, contentWidth - 2 * inset,
+                    view.snap(footer.height()));
+            footer.layout(bounds.x(), bounds.y(), bounds.width());
+            footerLayout = new ControlLayout(footer, bounds);
+            y = bounds.bottom() + inset;
+        }
         return view.snap(y - start);
     }
 
@@ -282,6 +297,9 @@ class DropdownPanel {
     }
 
     ControlLayout controlAt(float x, float y) {
+        if (!folded && footerLayout != null && list.contains(x, y) && footerLayout.bounds().contains(x, y)) {
+            return footerLayout;
+        }
         final RowLayout settings = settingsAt(x, y);
         if (settings == null) return null;
         for (GroupLayout group : settings.groups()) {
@@ -324,6 +342,11 @@ class DropdownPanel {
         }
     }
 
+    void revealFooter(GuiViewport view) {
+        final Rect box = footerLayout.bounds();
+        reveal(view, Math.min(box.bottom(), box.y() + Math.max(0, list.height() - view.snap(10))));
+    }
+
     void snapshot(Set<String> modules, Set<String> foldedGroups, Set<String> editors,
                   Map<String, ClickGuiState.ChoiceList> choices) {
         for (Row row : rows) {
@@ -335,6 +358,7 @@ class DropdownPanel {
                     foldedGroups.add(group.id);
                 }
                 for (SettingControl control : group.controls) {
+                    if (control.setting() == null) continue;
                     final String id = ClickGuiState.editorId(row.id, control.setting());
                     if (control.expanded()) {
                         editors.add(id);
@@ -371,6 +395,10 @@ class DropdownPanel {
             return;
         }
         try (final GuiCanvas.Clip ignored = paint.clip(list.x(), list.y(), list.width(), list.height())) {
+            if (footerLayout != null && list.overlaps(footerLayout.bounds())) {
+                final boolean hover = hoveredControl == footerLayout;
+                footerLayout.control().draw(paint, context, hover ? mouseX : -1, hover ? mouseY : -1);
+            }
             for (RowLayout item : rowLayouts) {
                 if (list.overlaps(item.face())) {
                     item.row().sampleHover(context, hoveredRow == item);
@@ -666,6 +694,10 @@ class DropdownPanel {
         }
 
         abstract boolean isEnabled();
+
+        void addAction(ActionButton action) {
+            groups.getLast().controls.add(action);
+        }
 
         boolean isToggleable() {
             return true;
