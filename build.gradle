@@ -56,9 +56,17 @@ jar {
     archiveBaseName = "${project.name}-${minecraft_version}"
     from('LICENSE')
 
+    def latestJar = layout.buildDirectory.file('spectrum-client-latest.jar')
+    outputs.file(latestJar)
     doLast {
-        def latest = layout.buildDirectory.file('spectrum-client-latest.jar').get().asFile.toPath()
+        def latest = latestJar.get().asFile.toPath()
+        def archive = archiveFile.get().asFile.toPath()
         java.nio.file.Files.deleteIfExists(latest)
-        java.nio.file.Files.createSymbolicLink(latest, latest.parent.relativize(archiveFile.get().asFile.toPath()))
+        try {
+            java.nio.file.Files.createSymbolicLink(latest, latest.parent.relativize(archive))
+        } catch (IOException | UnsupportedOperationException unsupported) {
+            // Some development machines require extra privileges for symbolic links.
+            java.nio.file.Files.copy(archive, latest)
+        }
     }
 }
