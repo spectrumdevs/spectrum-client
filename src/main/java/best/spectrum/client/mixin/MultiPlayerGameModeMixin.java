@@ -26,35 +26,24 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(MultiPlayerGameMode.class)
 abstract class MultiPlayerGameModeMixin {
-    @Shadow private boolean isDestroying;
-
     @WrapWithCondition(method = "tick", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;ensureHasSentCarriedItem()V"))
     private boolean spectrum$syncHotbar(MultiPlayerGameMode gameMode) {
         final AutoMLG mlg = ModuleManager.getInstance().active(AutoMLG.class).orElse(null);
         if (mlg != null && mlg.keepSupportSlot(Minecraft.getInstance())) return false;
-        if (!gameMode.isDestroying()) return true;
         final AutoTool autoTool = ModuleManager.getInstance().active(AutoTool.class).orElse(null);
         return autoTool == null || !autoTool.keepTool(Minecraft.getInstance());
     }
 
-    @WrapMethod(method = "continueDestroyBlock")
-    private boolean spectrum$continueMining(BlockPos pos, Direction direction, Operation<Boolean> original) {
-        // Between blocks vanilla counts down the delay, then calls startDestroyBlock itself.
-        if (!isDestroying) return original.call(pos, direction);
-        return spectrum$mine(pos, direction, original);
-    }
-
-    @WrapMethod(method = "startDestroyBlock")
+    @WrapMethod(method = {"startDestroyBlock", "continueDestroyBlock"})
     private boolean spectrum$mine(BlockPos pos, Direction direction, Operation<Boolean> original) {
         final AutoTool autoTool = ModuleManager.getInstance().active(AutoTool.class).orElse(null);
         if (autoTool == null) return original.call(pos, direction);
-        return autoTool.mine(Minecraft.getInstance(), pos, () -> original.call(pos, direction));
+        return autoTool.mine(Minecraft.getInstance(), () -> original.call(pos, direction));
     }
 
     @WrapMethod(method = "attack")

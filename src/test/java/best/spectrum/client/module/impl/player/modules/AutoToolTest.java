@@ -7,6 +7,7 @@
 
 package best.spectrum.client.module.impl.player.modules;
 
+import best.spectrum.client.module.setting.IntSetting;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
@@ -21,6 +22,9 @@ import net.minecraft.server.packs.repository.ServerPacksSource;
 import net.minecraft.server.packs.resources.MultiPackResourceManager;
 import net.minecraft.tags.TagLoader;
 import net.minecraft.world.entity.EntityEquipment;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -32,6 +36,8 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AutoToolTest {
     private static HolderLookup.Provider lookup;
@@ -50,6 +56,48 @@ class AutoToolTest {
         lookup = VanillaRegistries.createWorldLookup();
         BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(lookup)
                 .forEach(DataComponentInitializers.PendingComponents::apply);
+    }
+
+    @Test
+    void waitsOnlyAfterSwitchingToolsAndCountsTicksRatherThanMiningCalls() {
+        final AutoTool tool = new AutoTool();
+        final IntSetting delay = (IntSetting) tool.groups().stream().flatMap(group -> group.settings().stream())
+                .filter(setting -> setting.id().equals("tick-delay")).findFirst().orElseThrow();
+
+        assertEquals(0, delay.get());
+        assertTrue(tool.ready(0, 3, 10));
+
+        delay.set(2);
+        assertTrue(tool.ready(0, 3, 11));
+        assertFalse(tool.ready(0, 4, 12));
+        assertFalse(tool.ready(0, 4, 12));
+        assertFalse(tool.ready(0, 4, 13));
+        assertTrue(tool.ready(0, 4, 14));
+        assertTrue(tool.ready(0, 4, 15));
+
+        assertFalse(tool.ready(0, 5, 16));
+        assertFalse(tool.ready(5, 5, 17));
+        assertTrue(tool.ready(5, 5, 18));
+        assertTrue(tool.ready(6, 6, 19));
+    }
+
+    @Test
+    void waitsForThePreviousToolsEfficiencyToClear() {
+        final ItemStack axe = new ItemStack(Items.DIAMOND_AXE);
+        axe.enchant(lookup.lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.EFFICIENCY), 5);
+        final ItemStack pickaxe = new ItemStack(Items.IRON_PICKAXE);
+        final AttributeInstance efficiency = new AttributeInstance(Attributes.MINING_EFFICIENCY, ignored -> {});
+        axe.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
+            if (attribute.equals(Attributes.MINING_EFFICIENCY)) {
+                efficiency.addTransientModifier(modifier);
+            }
+        });
+
+        assertTrue(AutoTool.hasStaleEfficiency(efficiency, pickaxe, Blocks.STONE.defaultBlockState()));
+        assertFalse(AutoTool.hasStaleEfficiency(efficiency, pickaxe, Blocks.DIRT.defaultBlockState()));
+        assertFalse(AutoTool.hasStaleEfficiency(efficiency, axe, Blocks.OAK_LOG.defaultBlockState()));
+        efficiency.removeModifiers();
+        assertFalse(AutoTool.hasStaleEfficiency(efficiency, pickaxe, Blocks.STONE.defaultBlockState()));
     }
 
     @Test
