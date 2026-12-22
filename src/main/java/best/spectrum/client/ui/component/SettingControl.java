@@ -69,6 +69,10 @@ public abstract class SettingControl {
         return setting;
     }
 
+    public final boolean isVisible() {
+        return setting == null || setting.isVisible();
+    }
+
     public final void layout(float x, float y, float width) {
         this.x = x;
         this.y = y;

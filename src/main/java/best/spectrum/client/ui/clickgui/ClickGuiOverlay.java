@@ -14,14 +14,16 @@ import best.spectrum.client.module.Module;
 import best.spectrum.client.module.ModuleCategory;
 import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.setting.Setting;
-import best.spectrum.client.ui.clickgui.CategoryPanel.ControlLayout;
-import best.spectrum.client.ui.clickgui.CategoryPanel.Group;
-import best.spectrum.client.ui.clickgui.CategoryPanel.GroupLayout;
 import best.spectrum.client.ui.clickgui.CategoryPanel.ModuleRow;
-import best.spectrum.client.ui.clickgui.CategoryPanel.RowLayout;
+import best.spectrum.client.ui.clickgui.DropdownPanel.ControlLayout;
+import best.spectrum.client.ui.clickgui.DropdownPanel.Group;
+import best.spectrum.client.ui.clickgui.DropdownPanel.GroupLayout;
+import best.spectrum.client.ui.clickgui.DropdownPanel.Row;
+import best.spectrum.client.ui.clickgui.DropdownPanel.RowLayout;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
 import best.spectrum.client.ui.component.SettingControl;
 import best.spectrum.client.ui.component.SettingControl.ImeBounds;
+import best.spectrum.client.ui.component.TextBuffer;
 import best.spectrum.client.util.ChatFormatter;
 import best.spectrum.client.util.animation.AnimationManager;
 import best.spectrum.client.util.render.GuiCanvas;
@@ -43,9 +45,9 @@ import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
-import static best.spectrum.client.ui.clickgui.CategoryPanel.GAP;
-import static best.spectrum.client.ui.clickgui.CategoryPanel.MARGIN;
-import static best.spectrum.client.ui.clickgui.CategoryPanel.WIDTH;
+import static best.spectrum.client.ui.clickgui.DropdownPanel.GAP;
+import static best.spectrum.client.ui.clickgui.DropdownPanel.MARGIN;
+import static best.spectrum.client.ui.clickgui.DropdownPanel.WIDTH;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_DOWN;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_LEFT;
@@ -69,7 +71,7 @@ public final class ClickGuiOverlay {
     private final AnimationManager animations = new AnimationManager();
     private final Map<ModuleCategory, CategoryPanel> panels = new EnumMap<>(ModuleCategory.class);
     private final List<CategoryPanel> stack = new ArrayList<>();
-    private final Map<SettingControl, Module> controlOwners = new IdentityHashMap<>();
+    private final Map<SettingControl, Row> controlOwners = new IdentityHashMap<>();
     private final SearchBar search = new SearchBar();
     private final SettingControl.Context context = new ControlContext();
 
@@ -104,7 +106,7 @@ public final class ClickGuiOverlay {
         this.minecraft = minecraft;
         modules = ModuleManager.getInstance();
         config = ConfigManager.getInstance();
-        ClickGuiState state = config.clickGuiState();
+        final ClickGuiState state = config.clickGuiState();
         for (ModuleCategory category : modules.categories()) {
             final CategoryPanel panel = new CategoryPanel(category, modules.modules(category), state);
             panels.put(category, panel);
@@ -117,7 +119,7 @@ public final class ClickGuiOverlay {
         searchOpen = state.searchOpen();
         filteredQuery = state.query();
         search.query(filteredQuery);
-        needle = CategoryPanel.normalizeSearch(filteredQuery);
+        needle = TextBuffer.searchKey(filteredQuery);
         panels.values().forEach(panel -> panel.filter(needle));
     }
 
@@ -242,17 +244,19 @@ public final class ClickGuiOverlay {
             return;
         }
 
-        CategoryPanel panel = target.panel();
+        DropdownPanel panel = target.panel();
         if (panel == null) {
             keyboardFocus = null;
             return;
         }
         RowLayout row = target.row();
-        if (row != null && button == MOUSE_BUTTON_LEFT && !row.row().module.isToggleable()) {
+        if (row != null && button == MOUSE_BUTTON_LEFT && !row.row().isToggleable()) {
             keyboardFocus = null;
             return;
         }
-        raise(panel);
+        if (panel instanceof CategoryPanel category) {
+            raise(category);
+        }
         if (target.header()) {
             pressHeader(panel, button);
         } else if (clicked != null) {
@@ -288,7 +292,7 @@ public final class ClickGuiOverlay {
         }
     }
 
-    private void pressHeader(CategoryPanel panel, int button) {
+    private void pressHeader(DropdownPanel panel, int button) {
         boolean chevron = panel.fold().contains(mouseX, mouseY);
         if (button == MOUSE_BUTTON_MIDDLE) {
             panel.position = null;
@@ -302,7 +306,7 @@ public final class ClickGuiOverlay {
         }
     }
 
-    private void pressRow(CategoryPanel panel, ModuleRow row, int button) {
+    private void pressRow(DropdownPanel panel, Row row, int button) {
         if (button == MOUSE_BUTTON_RIGHT && panel.canRevealSettings(row)) {
             keyboardFocus = row;
             row.expanded = !row.expanded;
@@ -344,7 +348,7 @@ public final class ClickGuiOverlay {
         Target target = targetAt(mouseX, mouseY);
         if (pressed == CLEAR_SEARCH && target.overSearch() && search.clear().contains(mouseX, mouseY)) {
             clearSearch();
-        } else if (pressed instanceof ModuleRow row && target.row() != null && target.row().row() == row) {
+        } else if (pressed instanceof Row row && target.row() != null && target.row().row() == row) {
             toggle(row);
         }
     }
@@ -372,7 +376,7 @@ public final class ClickGuiOverlay {
             return;
         }
         boolean shift = InputConstants.isKeyDown(KEY_LSHIFT) || InputConstants.isKeyDown(KEY_RSHIFT);
-        CategoryPanel panel = target.panel();
+        DropdownPanel panel = target.panel();
         SettingControl control = target.control();
         if (!shift && vertical != 0 && panel != null && !panel.folded) {
             if (control != null && dispatch(control, () -> control.mouseScrolled(context, mouseX, mouseY, vertical))) {
@@ -463,9 +467,9 @@ public final class ClickGuiOverlay {
         if (!event.isAllowedChatCharacter()) {
             return;
         }
-        String text = event.codepointAsString();
+        final String text = event.codepointAsString();
         if (focus != null) {
-            SettingControl owner = focus;
+            final SettingControl owner = focus;
             if (dispatch(owner, () -> owner.charTyped(context, text))) {
                 composing = false;
                 if (owner == search) {
@@ -474,10 +478,10 @@ public final class ClickGuiOverlay {
                 return;
             }
         }
-        if (ownsOpener() || capture != null || panelDrag != null || text.isBlank()) {
+        if (ownsOpener() || panelDrag != null || text.isBlank()) {
             return;
         }
-        boolean newSearch = !searchOpen;
+        final boolean newSearch = !searchOpen;
         openSearch();
         if (!newSearch || !"/".equals(text)) {
             search.charTyped(context, text);
@@ -486,15 +490,15 @@ public final class ClickGuiOverlay {
     }
 
     public void preedit(PreeditEvent event) {
-        String text = event == null ? "" : event.fullText();
-        int caret = event == null ? 0 : event.caretPosition();
+        final String text = event == null ? "" : event.fullText();
+        final int caret = event == null ? 0 : event.caretPosition();
         if (text.isEmpty()) {
             composing = false;
         }
-        int selection = event != null && event.blocks().size() > 1
+        final int selection = event != null && event.blocks().size() > 1
                 ? event.blocks().get(event.focusedBlock()).length() : 0;
         if (focus != null) {
-            SettingControl owner = focus;
+            final SettingControl owner = focus;
             if (dispatch(owner, () -> owner.preedit(context, text, caret, selection))) {
                 composing = !text.isEmpty();
                 return;
@@ -527,16 +531,16 @@ public final class ClickGuiOverlay {
         final boolean horizontal = key == KEY_LEFT || key == KEY_RIGHT;
         if (!activation && !horizontal) return;
 
-        if (keyboardFocus instanceof ModuleRow row) {
-            if (activation && row.module.isToggleable()) {
+        if (keyboardFocus instanceof Row row) {
+            if (activation && row.isToggleable()) {
                 toggle(row);
-            } else if (horizontal && panels.get(row.module.category()).canRevealSettings(row)) {
+            } else if (horizontal && panelOf(row).canRevealSettings(row)) {
                 row.expanded = key == KEY_RIGHT;
                 focusVisible = true;
             }
         } else if (keyboardFocus == CLEAR_SEARCH && activation) {
             clearSearch();
-        } else if (keyboardFocus instanceof CategoryPanel panel) {
+        } else if (keyboardFocus instanceof DropdownPanel panel) {
             panel.folded = activation ? !panel.folded : key == KEY_LEFT;
             focusVisible = true;
         } else if (keyboardFocus instanceof Group group) {
@@ -550,23 +554,28 @@ public final class ClickGuiOverlay {
                 && (focus.imeBounds() != null || focus.capturesMousePress(MOUSE_BUTTON_MIDDLE));
     }
 
-    private void toggle(ModuleRow row) {
+    private DropdownPanel panelOf(Row row) {
+        return panels.get(((ModuleRow) row).module.category());
+    }
+
+    private void toggle(Row row) {
+        final Module module = ((ModuleRow) row).module;
         try {
-            modules.toggle(row.module);
+            modules.toggle(module);
             config.saveActiveAfterChange();
         } catch (RuntimeException failure) {
-            SpectrumClient.LOGGER.error("Could not toggle module {} from ClickGUI", row.module.id(), failure);
-            ChatFormatter.error("Could not toggle " + row.module.name() + ".");
+            SpectrumClient.LOGGER.error("Could not toggle module {} from ClickGUI", module.id(), failure);
+            ChatFormatter.error("Could not toggle " + module.name() + ".");
         }
     }
 
     private void moveKeyboardFocus(boolean backward) {
         List<FocusTarget> targets = new ArrayList<>();
-        for (CategoryPanel panel : panels.values()) {
+        for (DropdownPanel panel : panels.values()) {
             targets.add(new FocusTarget(panel, panel, panel.header().y()));
             if (!panel.folded) {
                 for (RowLayout row : panel.rowLayouts()) {
-                    if (row.row().module.isToggleable() || panel.canRevealSettings(row.row())) {
+                    if (row.row().isToggleable() || panel.canRevealSettings(row.row())) {
                         targets.add(new FocusTarget(panel, row.row(), row.face().y() + row.face().height() / 2));
                     }
                     if (row.row().expanded) {
@@ -621,16 +630,16 @@ public final class ClickGuiOverlay {
     }
 
     private void revealFocusedControl() {
-        Module owner = controlOwners.get(focus);
+        final Row owner = controlOwners.get(focus);
         if (owner != null) {
             layout(currentViewport());
-            CategoryPanel panel = panels.get(owner.category());
+            final DropdownPanel panel = panelOf(owner);
             bringPanelIntoView(panel);
             panel.reveal(viewport, focus.focusY());
         }
     }
 
-    private void bringPanelIntoView(CategoryPanel panel) {
+    private void bringPanelIntoView(DropdownPanel panel) {
         float right = panel.bounds().right();
         if (right > viewport.width()) {
             scrollHorizontally(right - viewport.width());
@@ -664,7 +673,7 @@ public final class ClickGuiOverlay {
         }
         filteredQuery = next;
         String oldNeedle = needle;
-        needle = CategoryPanel.normalizeSearch(next);
+        needle = TextBuffer.searchKey(next);
         if (oldNeedle.equals(needle)) {
             return;
         }
@@ -729,7 +738,7 @@ public final class ClickGuiOverlay {
         moveScrollbar();
     }
 
-    private void startVerticalScroll(CategoryPanel panel) {
+    private void startVerticalScroll(DropdownPanel panel) {
         Rect thumb = panel.thumb();
         float offset = thumb.contains(mouseX, mouseY) ? mouseY - thumb.y() : thumb.height() / 2;
         scrollDrag = new ScrollDrag(panel, offset, panel.maximumScroll(),
@@ -741,7 +750,7 @@ public final class ClickGuiOverlay {
         if (scrollDrag.range() <= 0) {
             return;
         }
-        CategoryPanel panel = scrollDrag.panel();
+        DropdownPanel panel = scrollDrag.panel();
         if (panel != null && panel.scrollbar() != null) {
             float position = mouseY - panel.scrollbar().y() - scrollDrag.offset();
             panel.scrollThumb(viewport, scrollFromThumb(position));
@@ -782,7 +791,7 @@ public final class ClickGuiOverlay {
         if (horizontalTrack != null && horizontalTrack.contains(x, y)) {
             return new Target(null, null, null, null, false, false, true, false);
         }
-        CategoryPanel panel = panelAt(x, y);
+        final DropdownPanel panel = panelAt(x, y);
         if (panel == null) {
             return new Target(null, null, null, null, false, false, false, false);
         }
@@ -823,13 +832,13 @@ public final class ClickGuiOverlay {
         if (keyboardFocus instanceof Group group && (!group.row.expanded || !group.isVisible())) {
             keyboardFocus = null;
         }
-        final ModuleRow row = switch (keyboardFocus) {
-            case ModuleRow module -> module;
+        final Row row = switch (keyboardFocus) {
+            case Row focused -> focused;
             case Group group -> group.row;
             case null, default -> null;
         };
         if (row != null) {
-            CategoryPanel panel = panels.get(row.module.category());
+            final DropdownPanel panel = panelOf(row);
             if (panel.folded || !panel.filteredRows.contains(row)) {
                 keyboardFocus = null;
             }
@@ -840,13 +849,10 @@ public final class ClickGuiOverlay {
         if (control == search) {
             return searchOpen;
         }
-        Module owner = controlOwners.get(control);
-        if (owner == null || !control.setting().isVisible()) {
-            return false;
-        }
-        CategoryPanel panel = panels.get(owner.category());
-        return !panel.folded && panel.filteredRows.stream()
-                .anyMatch(row -> row.module == owner && row.expanded && row.hasOpenGroup(control));
+        final Row owner = controlOwners.get(control);
+        if (owner == null || !control.isVisible()) return false;
+        final DropdownPanel panel = panelOf(owner);
+        return !panel.folded && panel.filteredRows.contains(owner) && owner.expanded && owner.hasOpenGroup(control);
     }
 
     private void cancelPointer() {
@@ -941,8 +947,9 @@ public final class ClickGuiOverlay {
 
         @Override
         public void commit() {
-            Module owner = controlOwners.get(dispatched);
-            if (owner != null) {
+            final Row row = controlOwners.get(dispatched);
+            if (row instanceof ModuleRow moduleRow) {
+                final Module owner = moduleRow.module;
                 if (owner == config.clickGuiSettings()) {
                     layout(currentViewport());
                     config.rememberClickGuiState(snapshot());
@@ -977,7 +984,7 @@ public final class ClickGuiOverlay {
         }
     }
 
-    private record Target(CategoryPanel panel, RowLayout row, GroupLayout group, SettingControl control,
+    private record Target(DropdownPanel panel, RowLayout row, GroupLayout group, SettingControl control,
                           boolean header, boolean overSearch, boolean horizontalScrollbar, boolean verticalScrollbar) {
         private boolean resetsPanel(int button) {
             return header && button == MOUSE_BUTTON_MIDDLE;
@@ -988,9 +995,9 @@ public final class ClickGuiOverlay {
         }
     }
 
-    private record PanelDrag(CategoryPanel panel, float offsetX, float offsetY) {}
+    private record PanelDrag(DropdownPanel panel, float offsetX, float offsetY) {}
 
-    private record ScrollDrag(CategoryPanel panel, float offset, float maximum, float range) {}
+    private record ScrollDrag(DropdownPanel panel, float offset, float maximum, float range) {}
 
-    private record FocusTarget(CategoryPanel panel, Object target, float y) {}
+    private record FocusTarget(DropdownPanel panel, Object target, float y) {}
 }

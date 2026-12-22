@@ -15,8 +15,10 @@ import net.minecraft.client.input.KeyEvent;
 
 import java.text.BreakIterator;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 public final class TextBuffer {
+    private static final Pattern SEARCH_SEPARATORS = Pattern.compile("[\\s_-]+", Pattern.UNICODE_CHARACTER_CLASS);
     private static final int SELECTION = 0xff416785;
     private static final int PREEDIT = 0xff96c6e8;
     private static final long BLINK_NANOS = 500_000_000;
@@ -36,6 +38,10 @@ public final class TextBuffer {
     private float height;
     private float size = SettingControl.TEXT_SIZE;
     private boolean rightAligned;
+
+    public static String searchKey(String value) {
+        return SEARCH_SEPARATORS.matcher(value.toLowerCase(Locale.ROOT)).replaceAll("");
+    }
 
     public String value() {
         return value;

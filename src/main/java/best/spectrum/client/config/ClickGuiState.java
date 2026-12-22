@@ -7,7 +7,6 @@
 
 package best.spectrum.client.config;
 
-import best.spectrum.client.module.Module;
 import best.spectrum.client.module.ModuleCategory;
 import best.spectrum.client.module.setting.Setting;
 
@@ -45,8 +44,8 @@ public record ClickGuiState(
         Objects.requireNonNull(query);
     }
 
-    public static String editorId(Module module, Setting<?> setting) {
-        return module.id() + "/" + setting.id();
+    public static String editorId(String rowId, Setting<?> setting) {
+        return rowId + "/" + setting.id();
     }
 
     public Panel panel(ModuleCategory category) {
