@@ -16,6 +16,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -42,34 +43,35 @@ public final class EventManager {
             return;
         }
 
-        List<Handler> handlers = new ArrayList<>();
-        for (Method method : listener.getClass().getDeclaredMethods()) {
-            if (!method.isAnnotationPresent(Subscribe.class)) {
-                continue;
-            }
+        final List<Handler> handlers = new ArrayList<>();
+        for (final Method method : listener.getClass().getDeclaredMethods()) {
+            final Subscribe subscription = method.getAnnotation(Subscribe.class);
+            if (subscription == null) continue;
             if (Modifier.isStatic(method.getModifiers()) || method.getReturnType() != void.class
                     || method.getParameterCount() != 1) {
                 throw new IllegalArgumentException("Invalid @Subscribe handler: " + method);
             }
-            Class<?> eventType = method.getParameterTypes()[0];
+            final Class<?> eventType = method.getParameterTypes()[0];
             if (eventType.isPrimitive() || Modifier.isAbstract(eventType.getModifiers()) || !method.trySetAccessible()) {
                 throw new IllegalArgumentException("Invalid @Subscribe handler: " + method);
             }
-            handlers.add(new Handler(listener, method, eventType));
+            handlers.add(new Handler(listener, method, eventType, subscription.phase()));
         }
 
         listeners.put(listener, handlers);
-        for (Handler handler : handlers) {
-            handlersByEvent.computeIfAbsent(handler.eventType, ignored -> new ArrayList<>()).add(handler);
+        for (final Handler handler : handlers) {
+            final List<Handler> ordered = handlersByEvent.computeIfAbsent(handler.eventType, ignored -> new ArrayList<>());
+            ordered.add(handler);
+            ordered.sort(Comparator.comparing(entry -> entry.phase));
         }
     }
 
     public void unregister(Object listener) {
-        List<Handler> handlers = listeners.remove(listener);
+        final List<Handler> handlers = listeners.remove(listener);
         if (handlers == null) {
             return;
         }
-        for (Handler handler : handlers) {
+        for (final Handler handler : handlers) {
             handler.registered = false;
             List<Handler> eventHandlers = handlersByEvent.get(handler.eventType);
             eventHandlers.remove(handler);
@@ -80,11 +82,11 @@ public final class EventManager {
     }
 
     public void post(Object event) {
-        List<Handler> handlers = handlersByEvent.get(event.getClass());
+        final List<Handler> handlers = handlersByEvent.get(event.getClass());
         if (handlers == null) {
             return;
         }
-        for (Handler handler : List.copyOf(handlers)) {
+        for (final Handler handler : List.copyOf(handlers)) {
             if (!handler.registered || (handler.listener instanceof Module module && !module.isEligibleForEvents())) {
                 continue;
             }
@@ -105,12 +107,14 @@ public final class EventManager {
         private final Object listener;
         private final Method method;
         private final Class<?> eventType;
+        private final EventPhase phase;
         private boolean registered = true;
 
-        private Handler(Object listener, Method method, Class<?> eventType) {
+        private Handler(Object listener, Method method, Class<?> eventType, EventPhase phase) {
             this.listener = listener;
             this.method = method;
             this.eventType = eventType;
+            this.phase = phase;
         }
     }
 }
