@@ -39,6 +39,7 @@ public final class ModuleManager {
     private static volatile ModuleManager instance;
 
     private final Map<Module, Supplier<? extends Module>> factories = new HashMap<>();
+    private final Map<Module, Module> activeByOriginal = new HashMap<>();
     private List<Module> modules;
     private final Map<ModuleCategory, List<Module>> byCategory;
     private final Map<String, Module> byId;
@@ -64,6 +65,9 @@ public final class ModuleManager {
                     throw new IllegalArgumentException("Duplicate module class: " + module.getClass().getName());
                 }
                 module.validateRegistration();
+                if (module.isEnabled()) {
+                    activeByOriginal.put(module, module);
+                }
             }
         }
         categoryModules.forEach((category, entries) -> entries.forEach(module -> module.register(category)));
@@ -107,6 +111,11 @@ public final class ModuleManager {
 
     public <M extends Module> Optional<M> find(Class<M> type) {
         return Optional.ofNullable(type.cast(byClass.get(type)));
+    }
+
+    public <M extends Module> Optional<M> active(Class<M> type) {
+        return Optional.ofNullable(type.cast(activeByOriginal.get(byClass.get(type))))
+                .filter(Module::isEligibleForEvents);
     }
 
     public boolean canClone(Module source) {
@@ -201,7 +210,36 @@ public final class ModuleManager {
 
     public void setEnabled(Module module, boolean enabled) {
         requireRegistered(module);
-        module.setEnabled(enabled);
+        final Module original = module.original();
+        if (!enabled) {
+            module.setEnabled(false);
+            activeByOriginal.remove(original, module);
+            return;
+        }
+
+        final Module previous = activeByOriginal.get(original);
+        if (previous == module) {
+            module.setEnabled(true);
+            return;
+        }
+        if (previous != null) {
+            previous.setEnabled(false);
+        }
+        // Reserve the family during onEnable so a nested switch hits the lifecycle guard.
+        activeByOriginal.put(original, module);
+        try {
+            module.setEnabled(true);
+        } catch (RuntimeException | Error failure) {
+            activeByOriginal.remove(original);
+            if (previous != null) {
+                try {
+                    setEnabled(previous, true);
+                } catch (RuntimeException | Error restoreFailure) {
+                    failure.addSuppressed(restoreFailure);
+                }
+            }
+            throw failure;
+        }
     }
 
     public void setKeybind(Module module, Keybind bind) {
