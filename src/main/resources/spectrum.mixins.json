@@ -14,6 +14,7 @@
         "GuiRendererMixin",
         "KeyboardHandlerMixin",
         "KeyboardInputMixin",
+        "KeyMappingAccessor",
         "LevelRendererMixin",
         "LightmapRenderStateExtractorMixin",
         "LivingEntityMixin",
