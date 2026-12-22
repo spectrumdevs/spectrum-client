@@ -15,40 +15,24 @@ import best.spectrum.client.module.input.Keybind;
 import best.spectrum.client.module.setting.Setting;
 import best.spectrum.client.module.setting.SettingGroup;
 import best.spectrum.client.util.ChatFormatter;
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
 import com.google.gson.JsonPrimitive;
-import com.google.gson.Strictness;
 import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.io.Reader;
 import java.io.UncheckedIOException;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 public final class ConfigManager {
     private static final Logger LOGGER = LoggerFactory.getLogger(SpectrumClient.MOD_ID);
-    private static final Gson GSON = new GsonBuilder()
-            .setStrictness(Strictness.STRICT)
-            .setPrettyPrinting()
-            .serializeNulls()
-            .create();
     private static final Pattern CONFIG_NAME = Pattern.compile("[a-z0-9_-]+");
     private static final String JSON_EXTENSION = ".json";
     private static final char DEFAULT_PREFIX = '.';
@@ -119,7 +103,7 @@ public final class ConfigManager {
     }
 
     public LoadResult loadConfig(String name) throws IOException {
-        JsonObject encoded = readJson(savedConfigPath(name));
+        JsonObject encoded = JsonFile.read(savedConfigPath(name));
         List<String> skipped = applyModules(decodeModules(encoded));
         try {
             saveActive();
@@ -131,7 +115,7 @@ public final class ConfigManager {
 
     public void removeConfig(String name) throws IOException {
         Path file = savedConfigPath(name);
-        requireRegularFile(file);
+        JsonFile.requireRegularFile(file);
         Files.delete(file);
     }
 
@@ -163,7 +147,7 @@ public final class ConfigManager {
             LOGGER.error("Could not restore ClickGUI config at {}", clickGui.path(), failure);
         }
 
-        JsonFile active = readForUpdate(activeFile);
+        JsonFile active = JsonFile.readForUpdate(activeFile);
         ModuleProfile profile = decodeModules(active.encoded());
         applyModules(profile);
         if (active.needsRepair(profile.malformed()) || active.encoded().has(clickGuiSettings.id())) {
@@ -176,7 +160,7 @@ public final class ConfigManager {
     }
 
     private void restoreClient() {
-        JsonFile client = readForUpdate(clientFile);
+        JsonFile client = JsonFile.readForUpdate(clientFile);
         JsonElement encodedPrefix = client.encoded().get("prefix");
         Character savedPrefix = readPrefix(encodedPrefix);
         prefix = savedPrefix == null ? DEFAULT_PREFIX : savedPrefix;
@@ -328,26 +312,14 @@ public final class ConfigManager {
     }
 
     private void saveModules(Path path) throws IOException {
-        JsonFile file = readForUpdate(path);
+        JsonFile file = JsonFile.readForUpdate(path);
         writeModules(file, decodeModules(file.encoded()).malformed());
     }
 
     private void writeModules(JsonFile file, boolean malformed) throws IOException {
         file.encoded().remove(clickGuiSettings.id());
-        mergeChanges(file.encoded(), encodeModules());
+        JsonFile.mergeChanges(file.encoded(), encodeModules());
         file.write(malformed);
-    }
-
-    private static void mergeChanges(JsonObject original, JsonObject changes) {
-        for (final Map.Entry<String, JsonElement> entry : changes.entrySet()) {
-            String key = entry.getKey();
-            JsonElement value = entry.getValue();
-            if (value instanceof JsonObject updated && original.get(key) instanceof JsonObject existing) {
-                mergeChanges(existing, updated);
-            } else {
-                original.add(key, value);
-            }
-        }
     }
 
     private static Character readPrefix(JsonElement encoded) {
@@ -367,90 +339,7 @@ public final class ConfigManager {
         return encoded instanceof JsonObject object ? object : new JsonObject();
     }
 
-    static JsonFile readForUpdate(Path file) {
-        try {
-            return new JsonFile(file, readJson(file), FileStatus.PRESENT);
-        } catch (IOException unreadable) {
-            if (unreadable instanceof NoSuchFileException && Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
-                return new JsonFile(file, new JsonObject(), FileStatus.MISSING);
-            }
-            LOGGER.error("Could not read config from {}", file, unreadable);
-            return new JsonFile(file, new JsonObject(), FileStatus.UNREADABLE);
-        }
-    }
-
-    private static Path backup(Path file) throws IOException {
-        requireRegularFile(file);
-        String name = file.getFileName().toString();
-        // Leave space for the random digits and suffix when backing up a long profile name.
-        String prefix = name.substring(0, Math.min(name.length(), 230)) + ".";
-        Path backup = Files.createTempFile(file.getParent(), prefix, ".bak");
-        try {
-            return Files.copy(file, backup, StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException failure) {
-            Files.deleteIfExists(backup);
-            throw failure;
-        }
-    }
-
-    private static JsonObject readJson(Path file) throws IOException {
-        requireRegularFile(file);
-        try (Reader reader = Files.newBufferedReader(file)) {
-            JsonElement encoded = GSON.fromJson(reader, JsonElement.class);
-            if (encoded instanceof JsonObject object) {
-                return object;
-            }
-            throw new IOException("Expected a JSON object in " + file);
-        } catch (JsonParseException failure) {
-            throw new IOException("Invalid JSON in " + file, failure);
-        }
-    }
-
-    private static void requireRegularFile(Path file) throws IOException {
-        if (!Files.readAttributes(file, BasicFileAttributes.class).isRegularFile()) {
-            throw new IOException("Expected a regular file at " + file);
-        }
-    }
-
-    private static void writeJson(Path file, JsonObject encoded) throws IOException {
-        Files.createDirectories(file.getParent());
-        Path temporary = Files.createTempFile(file.getParent(), ".spectrum-", ".tmp");
-        try {
-            Files.writeString(temporary, GSON.toJson(encoded) + "\n");
-            try {
-                Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException unsupported) {
-                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
-    }
-
     public record LoadResult(List<String> skippedTransitions, IOException activeWriteFailure) {
-    }
-
-    private enum FileStatus {
-        PRESENT,
-        MISSING,
-        UNREADABLE
-    }
-
-    record JsonFile(Path path, JsonObject encoded, FileStatus status) {
-        boolean needsRepair(boolean malformed) {
-            return status != FileStatus.PRESENT || malformed;
-        }
-
-        void write(boolean malformed) throws IOException {
-            if (status == FileStatus.UNREADABLE || malformed) {
-                try {
-                    LOGGER.warn("Backed up config with invalid data to {}", backup(path));
-                } catch (IOException failure) {
-                    throw new IOException("Could not back up config " + path + ". Preserving the original", failure);
-                }
-            }
-            writeJson(path, encoded);
-        }
     }
 
     private record ModuleProfile(List<ModuleState> states, boolean malformed) {

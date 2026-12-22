@@ -61,7 +61,7 @@ final class ClickGuiConfig {
     }
 
     void restore() throws IOException {
-        ConfigManager.JsonFile file = ConfigManager.readForUpdate(path);
+        final JsonFile file = JsonFile.readForUpdate(path);
         Document document = read(file.encoded());
         document.settings().forEach(Runnable::run);
         state = document.browsing();
@@ -78,12 +78,12 @@ final class ClickGuiConfig {
         if (snapshot.equals(saved)) {
             return;
         }
-        ConfigManager.JsonFile file = ConfigManager.readForUpdate(path);
+        final JsonFile file = JsonFile.readForUpdate(path);
         write(file, snapshot, read(file.encoded()).malformed());
         saved = snapshot;
     }
 
-    private static void write(ConfigManager.JsonFile file, JsonObject snapshot, boolean malformed) throws IOException {
+    private static void write(JsonFile file, JsonObject snapshot, boolean malformed) throws IOException {
         for (String section : List.of(PREFERENCES, BROWSING)) {
             JsonObject target = file.encoded().get(section) instanceof JsonObject existing ? existing : new JsonObject();
             snapshot.getAsJsonObject(section).entrySet().forEach(entry -> target.add(entry.getKey(), entry.getValue()));
