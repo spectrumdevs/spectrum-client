@@ -11,11 +11,13 @@ import best.spectrum.client.module.ModuleCategory;
 import best.spectrum.client.module.ModuleRegistry;
 import best.spectrum.client.module.impl.player.modules.NoSlow;
 import best.spectrum.client.module.impl.player.modules.Velocity;
+import best.spectrum.client.module.impl.player.modules.automlg.AutoMLG;
 
 public final class PlayerRegistry extends ModuleRegistry {
     public PlayerRegistry() {
         super(ModuleCategory.PLAYER);
 
+        register(AutoMLG::new);
         register(NoSlow::new);
         register(Velocity::new);
     }

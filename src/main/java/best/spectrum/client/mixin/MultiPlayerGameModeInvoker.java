@@ -15,6 +15,9 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 
 @Mixin(MultiPlayerGameMode.class)
 public interface MultiPlayerGameModeInvoker {
+    @Invoker("ensureHasSentCarriedItem")
+    void spectrum$ensureHasSentCarriedItem();
+
     @Invoker("startPrediction")
     void spectrum$startPrediction(ClientLevel level, PredictiveAction action);
 }

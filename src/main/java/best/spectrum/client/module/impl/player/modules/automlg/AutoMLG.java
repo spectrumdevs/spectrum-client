@@ -1,0 +1,259 @@
+/*
+ * Copyright (c) 2026 Spectrum Development
+ *
+ * Licensed under CC BY-NC-SA 4.0. See LICENSE for details.
+ * SPDX-License-Identifier: CC-BY-NC-SA-4.0
+ */
+
+package best.spectrum.client.module.impl.player.modules.automlg;
+
+import best.spectrum.client.event.EventPhase;
+import best.spectrum.client.event.PostHotbarInputEvent;
+import best.spectrum.client.event.RotationRequestEvent;
+import best.spectrum.client.event.Subscribe;
+import best.spectrum.client.event.TeleportEvent;
+import best.spectrum.client.event.WorldChangeEvent;
+import best.spectrum.client.module.Module;
+import best.spectrum.client.module.ModuleManager;
+import best.spectrum.client.module.setting.BooleanSetting;
+import best.spectrum.client.module.setting.EnumMultiSelectSetting;
+import best.spectrum.client.module.setting.EnumSetting;
+import best.spectrum.client.module.setting.IntSetting;
+import best.spectrum.client.util.inventory.HotbarManager;
+import best.spectrum.client.util.inventory.HotbarManager.Mode;
+import best.spectrum.client.util.rotation.Rotation;
+import best.spectrum.client.util.rotation.RotationManager;
+import best.spectrum.client.util.rotation.RotationMode;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.ClientInput;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import org.jspecify.annotations.Nullable;
+
+import java.util.EnumSet;
+
+public final class AutoMLG extends Module {
+    enum Type {
+        WATER, POWDER_SNOW, LADDER
+    }
+
+    private enum Aim {
+        SILENT, NONE
+    }
+
+    private final EnumMultiSelectSetting<Type> types = EnumMultiSelectSetting.builder("types", Type.class)
+            .description("Try water first, then powder snow, then ladders with an existing or hotbar backing block")
+            .defaultValue(EnumSet.allOf(Type.class))
+            .build();
+    private final IntSetting minimumFallHeight = IntSetting.builder("minimum-fall-height")
+            .description("Only catch damaging falls predicted to reach this many blocks")
+            .defaultValue(4).bounds(4, 50).step(1).unit(" blocks")
+            .build();
+    private final BooleanSetting pickup = BooleanSetting.builder("pickup")
+            .description("Collect the water or powder snow after landing")
+            .defaultValue(true)
+            .build();
+    private final EnumSetting<Aim> rotation = EnumSetting.builder("rotation", Aim.class)
+            .description("Aim silently or only use blocks under your crosshair")
+            .defaultValue(Aim.SILENT)
+            .build();
+    private final EnumSetting<Mode> swap = EnumSetting.builder("swap", Mode.class)
+            .description("Show the selected item or switch only during each use")
+            .defaultValue(Mode.SILENT)
+            .build();
+    private final BooleanSetting swapBack = BooleanSetting.builder("swap-back")
+            .description("Restore the original slot when the catch ends")
+            .visibleWhen(() -> swap.get() == Mode.NORMAL)
+            .defaultValue(true)
+            .build();
+
+    private @Nullable Clutch plan;
+    private @Nullable Clutch placed;
+    private int placedAt;
+
+    public AutoMLG() {
+        super("AutoMLG", "Catch damaging falls with water, powder snow or a ladder");
+        addSettings(types, minimumFallHeight, pickup, rotation, swap, swapBack);
+    }
+
+    public static boolean isCatching() {
+        return ModuleManager.getInstance().active(AutoMLG.class).filter(mlg -> mlg.plan != null).isPresent();
+    }
+
+    public static Input movementInput(ClientInput source, Input original) {
+        final RotationManager rotations = RotationManager.getInstance();
+        final AutoMLG mlg = ModuleManager.getInstance().active(AutoMLG.class).orElse(null);
+        final LocalPlayer player = Minecraft.getInstance().player;
+        if (mlg == null || mlg.plan == null || player == null || player.input != source || player.onGround()
+                || !mlg.hasAim(rotations)) return original;
+
+        player.setSprinting(false);
+        return mlg.plan.steer(player, rotations.movementYaw(player, player.getYRot()));
+    }
+
+    @Subscribe(phase = EventPhase.EARLY)
+    private void onRotation(RotationRequestEvent event) {
+        final Minecraft minecraft = Minecraft.getInstance();
+        if (!canUse(minecraft, event.player())) {
+            reset();
+            return;
+        }
+
+        plan = nextAction(event.player());
+        if (plan == null) {
+            HotbarManager.getInstance().release(this);
+        } else if (rotation.get() == Aim.SILENT) {
+            event.request(this, plan.rotation(event.player()), RotationMode.SILENT, 1, true, false);
+        }
+    }
+
+    private @Nullable Clutch nextAction(LocalPlayer player) {
+        if (placed != null && player.tickCount - placedAt <= 20 && placed.present(player)) {
+            // Hold the approach until contact. Taking the source back early can restore fall damage.
+            if (!player.onGround() && !player.onClimbable() && player.getY() >= placed.landing().getY()) return placed;
+            if (pickup.get() && placed.isBucket() && player.onGround()
+                    && player.getInventory().getItem(placed.slot()).is(Items.BUCKET)) return placed.pickup();
+        }
+        placed = null;
+        if (player.onGround() || player.getDeltaMovement().y >= 0 || player.isInWater() || player.isInLava()
+                || player.isInPowderSnow || player.onClimbable() || player.hasEffect(MobEffects.SLOW_FALLING)
+                || player.hasEffect(MobEffects.LEVITATION)) return null;
+
+        return Clutch.find(player, types.get(), minimumFallHeight.get(), rotation.get() == Aim.NONE);
+    }
+
+    private static boolean canUse(Minecraft minecraft, LocalPlayer player) {
+        return RotationManager.canRotate(minecraft) && minecraft.getCameraEntity() == player
+                && minecraft.gui.screen() == null && minecraft.isWindowActive() && minecraft.mouseHandler.isMouseGrabbed()
+                && !player.getAbilities().mayfly && !player.getAbilities().flying && !player.isFallFlying()
+                && !player.isPassenger() && !player.isUsingItem() && !player.isHandsBusy()
+                && !minecraft.gameMode.isDestroying();
+    }
+
+    private boolean hasAim(RotationManager rotations) {
+        return rotation.get() == Aim.SILENT ? rotations.owns(this) : rotations.owner() == null;
+    }
+
+    @Subscribe
+    private void onInput(PostHotbarInputEvent event) {
+        final Minecraft minecraft = event.minecraft();
+        final LocalPlayer player = minecraft.player;
+        final RotationManager rotations = RotationManager.getInstance();
+        if (plan == null || plan == placed || !hasAim(rotations) || !canUse(minecraft, player)) return;
+
+        final Rotation aim = rotations.resolved();
+        if (!tryUse(minecraft, plan, aim)) return;
+
+        final Clutch ladder = plan.ladderAfterSupport(player);
+        if (ladder != null && tryUse(minecraft, ladder, aim)) {
+            plan = ladder;
+        }
+        if (plan.item() == Items.BUCKET) {
+            placed = null;
+        } else if (plan.present(player)) {
+            placed = plan;
+            placedAt = player.tickCount;
+        }
+    }
+
+    private boolean tryUse(Minecraft minecraft, Clutch action, @Nullable Rotation aim) {
+        final LocalPlayer player = minecraft.player;
+        if (!action.inReach(player) || !action.clearApproach(player)) return false;
+
+        final Inventory inventory = player.getInventory();
+        final ItemStack stack = inventory.getItem(action.slot());
+        if (!stack.is(action.item()) || player.getCooldowns().isOnCooldown(stack)
+                || !stack.isItemEnabled(minecraft.level.enabledFeatures())) return false;
+
+        final InteractionHand hand = action.slot() == Inventory.SLOT_OFFHAND
+                ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+        return HotbarManager.getInstance().use(this, inventory, action.slot(), swap.get(), swapBack.get(),
+                () -> use(minecraft, action, hand, stack, aim));
+    }
+
+    private boolean use(Minecraft minecraft, Clutch action, InteractionHand hand, ItemStack stack, @Nullable Rotation aim) {
+        final LocalPlayer player = minecraft.player;
+        final float yaw = player.getYRot();
+        final float pitch = player.getXRot();
+        try {
+            // Vanilla buckets raycast again inside use(), using the player's actual angles.
+            if (aim != null) {
+                player.setYRot(aim.yaw());
+                player.setXRot(aim.pitch());
+            }
+            return interact(minecraft, action, hand, stack);
+        } finally {
+            player.setYRot(yaw);
+            player.setXRot(pitch);
+        }
+    }
+
+    private boolean interact(Minecraft minecraft, Clutch action, InteractionHand hand, ItemStack stack) {
+        final LocalPlayer player = minecraft.player;
+        final boolean collecting = stack.is(Items.BUCKET);
+        final HitResult ray = collecting ? player.pick(player.blockInteractionRange(), 1F, true)
+                : player.raycastHitResult(1F, player);
+        if (!(ray instanceof BlockHitResult hit) || !action.matches(hit)
+                || !player.isWithinBlockInteractionRange(hit.getBlockPos(), 0)
+                || !minecraft.level.getWorldBorder().isWithinBounds(hit.getBlockPos())) return false;
+
+        final SwingAnimation swing = stack.getInteractAnimation();
+        final InteractionResult result;
+        if (stack.getItem() instanceof BlockItem block) {
+            final BlockPlaceContext context = new BlockPlaceContext(player, hand, stack, hit);
+            if (!context.canPlace() || !context.getClickedPos().equals(action.target())) return false;
+            final BlockState state = block.getBlock().getStateForPlacement(context);
+            if (state == null || action.item() == Items.LADDER && state.getValue(LadderBlock.FACING) != action.face()
+                    || !state.canSurvive(minecraft.level, action.target())
+                    || !minecraft.level.isUnobstructed(state, action.target(), CollisionContext.placementContext(player)))
+                return false;
+            result = minecraft.gameMode.useItemOn(player, hand, hit);
+        } else {
+            result = minecraft.gameMode.useItem(player, hand);
+        }
+        if (!(result instanceof InteractionResult.Success success)) return false;
+        if (success.swingSource() == InteractionResult.SwingSource.PREDICTED) {
+            player.swing(hand, swing, false);
+        }
+        if (swap.get() == Mode.NORMAL) {
+            player.itemUsed(hand);
+        }
+        return true;
+    }
+
+    @Subscribe
+    private void onTeleport(TeleportEvent event) {
+        reset();
+    }
+
+    @Subscribe
+    private void onWorldChange(WorldChangeEvent event) {
+        reset();
+    }
+
+    @Override
+    protected void onDisable() {
+        reset();
+    }
+
+    private void reset() {
+        plan = null;
+        placed = null;
+        RotationManager.getInstance().release(this);
+        HotbarManager.getInstance().release(this);
+    }
+}

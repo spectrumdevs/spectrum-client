@@ -15,6 +15,7 @@ import best.spectrum.client.event.Subscribe;
 import best.spectrum.client.event.WorldChangeEvent;
 import best.spectrum.client.module.Module;
 import best.spectrum.client.module.ModuleManager;
+import best.spectrum.client.module.impl.player.modules.automlg.AutoMLG;
 import best.spectrum.client.module.setting.SettingGroup;
 import best.spectrum.client.util.rotation.RotationManager;
 import net.minecraft.client.Minecraft;
@@ -59,7 +60,7 @@ public final class Aura extends Module {
         target = null;
         hasBlockTarget = false;
         final Minecraft minecraft = Minecraft.getInstance();
-        if (!canTarget(minecraft)) return;
+        if (AutoMLG.isCatching() || !canTarget(minecraft)) return;
 
         attack.beginTick(minecraft);
         final AuraTargeting.Selection selection = AuraTargeting.select(event.player(), settings, attack.lastAttackedId());
