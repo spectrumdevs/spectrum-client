@@ -45,13 +45,13 @@ abstract class GameRendererMixin {
             target = "Lnet/minecraft/client/renderer/state/OptionsRenderState;bobView:Z", opcode = Opcodes.GETFIELD))
     private boolean spectrum$worldBobbing(boolean vanillaBobbing) {
         final ViewBobbing viewBobbing = spectrum$viewBobbing();
-        return viewBobbing.applies(minecraft) ? viewBobbing.worldBobbing() : vanillaBobbing;
+        return viewBobbing != null ? viewBobbing.worldBobbing() : vanillaBobbing;
     }
 
     @ModifyExpressionValue(method = "renderItemInHand", at = @At(value = "FIELD",
             target = "Lnet/minecraft/client/renderer/state/OptionsRenderState;bobView:Z", opcode = Opcodes.GETFIELD))
     private boolean spectrum$handBobbing(boolean vanillaBobbing) {
-        return spectrum$viewBobbing().applies(minecraft) || vanillaBobbing;
+        return spectrum$viewBobbing() != null || vanillaBobbing;
     }
 
     @WrapOperation(method = {"renderLevel", "renderItemInHand"}, at = @At(value = "INVOKE",
@@ -59,7 +59,7 @@ abstract class GameRendererMixin {
     private void spectrum$scaledBobbing(GameRenderer renderer, CameraRenderState state, PoseStack pose,
                                        Operation<Void> original) {
         final ViewBobbing viewBobbing = spectrum$viewBobbing();
-        if (!viewBobbing.applies(minecraft)) {
+        if (viewBobbing == null) {
             original.call(renderer, state, pose);
             return;
         }
@@ -78,7 +78,8 @@ abstract class GameRendererMixin {
 
     @Unique
     private ViewBobbing spectrum$viewBobbing() {
-        return ModuleManager.getInstance().find(ViewBobbing.class).orElseThrow();
+        return ModuleManager.getInstance().active(ViewBobbing.class)
+                .filter(module -> module.applies(minecraft)).orElse(null);
     }
 
     @Inject(method = "render", at = @At(value = "INVOKE",

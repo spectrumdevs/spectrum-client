@@ -97,9 +97,8 @@ public final class ViewBobbing extends Module {
     }
 
     public boolean applies(Minecraft minecraft) {
-        return isEnabled() && minecraft.player != null && minecraft.getCameraEntity() == minecraft.player
-                && (when.get() == When.ALWAYS
-                || ModuleManager.getInstance().find(Flight.class).orElseThrow().isEnabled());
+        return minecraft.player != null && minecraft.getCameraEntity() == minecraft.player
+                && (when.get() == When.ALWAYS || ModuleManager.getInstance().active(Flight.class).isPresent());
     }
 
     public boolean worldBobbing() {

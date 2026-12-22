@@ -27,7 +27,7 @@ abstract class LightmapRenderStateExtractorMixin {
 
     @Inject(method = "extract", at = @At("HEAD"))
     private void spectrum$refreshLightmap(LightmapRenderState state, float partialTick, CallbackInfo ci) {
-        final boolean enabled = ModuleManager.getInstance().find(Fullbright.class).orElseThrow().isEnabled();
+        final boolean enabled = ModuleManager.getInstance().active(Fullbright.class).isPresent();
         if (spectrum$fullbright != enabled) {
             needsUpdate = true;
             spectrum$fullbright = enabled;
