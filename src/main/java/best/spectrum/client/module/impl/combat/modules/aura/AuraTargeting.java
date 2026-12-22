@@ -7,6 +7,7 @@
 
 package best.spectrum.client.module.impl.combat.modules.aura;
 
+import best.spectrum.client.module.impl.combat.modules.AntiBot;
 import best.spectrum.client.module.impl.combat.modules.aura.AuraSettings.AimPoint;
 import best.spectrum.client.module.impl.combat.modules.aura.AuraSettings.AutoBlock;
 import best.spectrum.client.module.impl.combat.modules.aura.AuraSettings.Mode;
@@ -105,6 +106,7 @@ final class AuraTargeting {
             default -> null;
         };
         if (type == null || !settings.targets.get().contains(type)) return false;
+        if (AntiBot.isBot(player, target)) return false;
         if (settings.skipShields.get() && target instanceof Player other
                 && other.isUsingItem() && other.getUseItem().is(Items.SHIELD)) return false;
 
