@@ -23,6 +23,7 @@ public final class HudMixinPlugin implements IMixinConfigPlugin {
     public void onLoad(String mixinPackage) {
         final String mod = switch (mixinPackage) {
             case "best.spectrum.client.mixin.minihud" -> "minihud";
+            case "best.spectrum.client.mixin.sodium" -> "sodium";
             case "best.spectrum.client.mixin.xaero" -> "xaerominimap";
             default -> throw new IllegalArgumentException("Unknown HUD integration " + mixinPackage);
         };

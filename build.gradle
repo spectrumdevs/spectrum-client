@@ -51,6 +51,7 @@ dependencies {
     compileOnly "com.viaversion:viafabricplus-api:${viafabricplus_version}"
     compileOnly "maven.modrinth:minihud:${minihud_version}"
     compileOnly "maven.modrinth:malilib:${malilib_version}"
+    compileOnly "maven.modrinth:sodium:${sodium_version}"
     compileOnly files(xaero)
     compileOnly files(provider {
         zipTree(xaero.singleFile).matching { include 'META-INF/jars/xaerolib-*.jar' }.singleFile

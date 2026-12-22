@@ -18,6 +18,7 @@
     "mixins": [
         "spectrum.mixins.json",
         "spectrum.minihud.mixins.json",
+        "spectrum.sodium.mixins.json",
         "spectrum.xaero.mixins.json"
     ],
     "accessWidener": "spectrum.classtweaker",
