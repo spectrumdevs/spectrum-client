@@ -12,6 +12,7 @@ import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.IncomingPlayerTeleportEvent;
 import best.spectrum.client.event.IncomingVelocityEvent;
 import best.spectrum.client.event.PlayerAbilitiesUpdatedEvent;
+import best.spectrum.client.event.ServerTimeEvent;
 import best.spectrum.client.event.TeleportEvent;
 import best.spectrum.client.util.rotation.RotationManager;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -22,6 +23,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.PositionMoveRotation;
@@ -39,6 +41,11 @@ abstract class ClientPacketListenerMixin {
     @Inject(method = "handlePlayerAbilities", at = @At("TAIL"))
     private void spectrum$playerAbilitiesUpdated(CallbackInfo callback) {
         EventManager.getInstance().post(new PlayerAbilitiesUpdatedEvent(Minecraft.getInstance().player));
+    }
+
+    @Inject(method = "handleSetTime", at = @At("TAIL"))
+    private void spectrum$serverTime(ClientboundSetTimePacket packet, CallbackInfo callback) {
+        EventManager.getInstance().post(new ServerTimeEvent(packet.gameTime()));
     }
 
     @Inject(method = "handleMovePlayer", at = @At(value = "INVOKE", shift = At.Shift.AFTER,
