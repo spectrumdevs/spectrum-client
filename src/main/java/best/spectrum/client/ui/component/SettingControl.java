@@ -56,6 +56,7 @@ public abstract class SettingControl {
     public static SettingControl create(Setting<?> setting, ClickGuiState.ChoiceList choiceList, boolean expanded) {
         return switch (setting) {
             case BooleanSetting value -> new Checkbox(value);
+            case TextSetting value when value.hasChoices() -> Dropdown.create(value, choiceList, expanded);
             case TextSetting value -> new TextField(value);
             case KeybindSetting value -> new KeybindControl(value);
             case NumberSetting<?> value -> new Slider<>(value);

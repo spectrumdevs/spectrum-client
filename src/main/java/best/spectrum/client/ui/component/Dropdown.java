@@ -13,6 +13,7 @@ import best.spectrum.client.module.setting.EnumSetting;
 import best.spectrum.client.module.setting.RegistryMultiSelectSetting;
 import best.spectrum.client.module.setting.RegistrySetting;
 import best.spectrum.client.module.setting.Setting;
+import best.spectrum.client.module.setting.TextSetting;
 import best.spectrum.client.util.animation.AnimationManager.Motion;
 import best.spectrum.client.util.render.GuiCanvas;
 import best.spectrum.client.util.render.font.FontRenderer;
@@ -28,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import static com.mojang.blaze3d.platform.InputConstants.KEY_DOWN;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_END;
@@ -50,11 +52,13 @@ public final class Dropdown<T> extends SettingControl {
     private static final int OPTION_HIGHLIGHT = 0x991d4674;
     private static final int DISABLED = 0x99c6e7ff;
     private static final float MAX_TRIGGER_WIDTH = 86;
+    private static final float MIN_CHOICE_TEXT_SIZE = 8;
 
     private final Setting<T> single;
     private final Setting<Set<T>> multiple;
-    private final List<T> choices;
+    private final Supplier<List<T>> choices;
     private final Registry<T> registry;
+    private final String placeholder;
     private final TextBuffer filter = new TextBuffer();
 
     private List<Option<T>> options;
@@ -85,23 +89,26 @@ public final class Dropdown<T> extends SettingControl {
     private String summary = "Select";
     private T summaryValue;
 
-    private Dropdown(Setting<T> single, Setting<Set<T>> multiple, List<T> choices, Registry<T> registry,
-            ClickGuiState.ChoiceList state, boolean expanded) {
+    private Dropdown(Setting<T> single, Setting<Set<T>> multiple, Supplier<List<T>> choices, Registry<T> registry,
+            String placeholder, ClickGuiState.ChoiceList state, boolean expanded) {
         super(single != null ? single : multiple);
         this.single = single;
         this.multiple = multiple;
         this.choices = choices;
         this.registry = registry;
+        this.placeholder = placeholder;
         this.expanded = expanded;
         reveal = expanded ? 1 : 0;
         if (state != null) {
-            filter.set(registry == null ? "" : state.filter());
+            filter.set(placeholder == null ? "" : state.filter());
             firstRow = (int) Math.round(state.scroll());
         }
     }
 
     public static Dropdown<?> create(Setting<?> setting, ClickGuiState.ChoiceList state, boolean expanded) {
         return switch (setting) {
+            case TextSetting value when value.hasChoices() -> new Dropdown<>(value, null, value::choices, null,
+                    value.choicePlaceholder(), state, expanded);
             case EnumSetting<?> value -> forEnum(value, state, expanded);
             case EnumMultiSelectSetting<?> value -> forEnumSet(value, state, expanded);
             case RegistrySetting<?> value -> forRegistry(value, state, expanded);
@@ -112,26 +119,45 @@ public final class Dropdown<T> extends SettingControl {
 
     private static <E extends Enum<E>> Dropdown<E> forEnum(EnumSetting<E> setting,
             ClickGuiState.ChoiceList state, boolean expanded) {
-        return new Dropdown<>(setting, null, setting.choices(), null, state, expanded);
+        return new Dropdown<>(setting, null, setting::choices, null, null, state, expanded);
     }
 
     private static <E extends Enum<E>> Dropdown<E> forEnumSet(EnumMultiSelectSetting<E> setting,
             ClickGuiState.ChoiceList state, boolean expanded) {
-        return new Dropdown<>(null, setting, setting.choices(), null, state, expanded);
+        return new Dropdown<>(null, setting, setting::choices, null, null, state, expanded);
     }
 
     private static <T> Dropdown<T> forRegistry(RegistrySetting<T> setting,
             ClickGuiState.ChoiceList state, boolean expanded) {
-        return new Dropdown<>(setting, null, setting.choices(), setting.registry(), state, expanded);
+        final Registry<T> registry = setting.registry();
+        return new Dropdown<>(setting, null, setting::choices, registry, registryPlaceholder(registry),
+                state, expanded);
     }
 
     private static <T> Dropdown<T> forRegistrySet(RegistryMultiSelectSetting<T> setting,
             ClickGuiState.ChoiceList state, boolean expanded) {
-        return new Dropdown<>(null, setting, setting.choices(), setting.registry(), state, expanded);
+        final Registry<T> registry = setting.registry();
+        return new Dropdown<>(null, setting, setting::choices, registry, registryPlaceholder(registry),
+                state, expanded);
+    }
+
+    private static String registryPlaceholder(Registry<?> registry) {
+        return switch (registry.key().identifier().getPath()) {
+            case "block" -> "Filter blocks";
+            case "item" -> "Filter items";
+            default -> "Filter";
+        };
+    }
+
+    private boolean isTextChoice() {
+        return single instanceof TextSetting;
     }
 
     @Override
     public ClickGuiState.ChoiceList choiceList() {
+        if (isTextChoice() && !expanded) {
+            return ClickGuiState.ChoiceList.DEFAULT;
+        }
         return new ClickGuiState.ChoiceList(filter.value(), firstRow);
     }
 
@@ -161,6 +187,10 @@ public final class Dropdown<T> extends SettingControl {
             summary = displayName(summaryValue, id(summaryValue));
             textWidth = -1;
         }
+        if (isTextChoice()) {
+            rowHeight += optionHeight;
+            return;
+        }
         if (textWidth < 0) {
             textWidth = FontRenderer.width(summary, TEXT_SIZE, Weight.REGULAR);
         }
@@ -181,7 +211,7 @@ public final class Dropdown<T> extends SettingControl {
     @Override
     public float focusY() {
         return switch (focus) {
-            case TRIGGER -> y + rowHeight / 2;
+            case TRIGGER -> triggerY() + optionHeight / 2;
             case FILTER -> panelY() + inset + optionHeight / 2;
             case OPTION -> listY() + (activeRow - firstRow + 0.5f) * optionHeight;
             case CLEAR -> clearY() + clearHeight / 2;
@@ -190,7 +220,7 @@ public final class Dropdown<T> extends SettingControl {
 
     @Override
     public void focusEntered(Context context, boolean backward) {
-        Focus next = backward && expanded ? lastFocus() : Focus.TRIGGER;
+        final Focus next = backward && expanded ? lastFocus() : Focus.TRIGGER;
         if (next == Focus.OPTION) {
             focusOptions();
         } else {
@@ -211,13 +241,18 @@ public final class Dropdown<T> extends SettingControl {
     @SuppressWarnings("try")
     public void draw(GuiCanvas paint, Context context, float mouseX, float mouseY) {
         boolean focused = context.focused(this);
-        float buttonX = triggerX();
-        float buttonY = paint.snap(y + (rowHeight - optionHeight) / 2);
-        drawLabel(paint, Math.max(0, width - triggerWidth - arrowInset));
+        final float buttonX = triggerX();
+        final float buttonY = paint.snap(triggerY());
+        final float buttonWidth = triggerWidth();
+        final boolean textChoice = isTextChoice();
+        drawLabel(paint, setting().displayName(),
+                textChoice ? width : Math.max(0, width - buttonWidth - arrowInset),
+                textChoice ? rowHeight - optionHeight - topMargin : ROW_HEIGHT);
         boolean highlight = (focused && focus == Focus.TRIGGER) || hitTrigger(mouseX, mouseY);
-        frame(paint, buttonX, buttonY, triggerWidth, optionHeight, highlight);
-        text(paint, summary, buttonX + gap, buttonY, triggerCaptionWidth(), optionHeight, TEXT);
-        drawArrow(paint, buttonX + triggerWidth - arrowInset - arrowSlot / 2, buttonY + optionHeight / 2);
+        frame(paint, buttonX, buttonY, buttonWidth, optionHeight, highlight);
+        text(paint, summary, buttonX + gap, buttonY, triggerCaptionWidth(), optionHeight, TEXT,
+                textChoice ? MIN_CHOICE_TEXT_SIZE : TEXT_SIZE);
+        drawArrow(paint, buttonX + buttonWidth - arrowInset - arrowSlot / 2, buttonY + optionHeight / 2);
         if (reveal <= 0) {
             return;
         }
@@ -229,7 +264,7 @@ public final class Dropdown<T> extends SettingControl {
         }
         try (final GuiCanvas.Clip ignored = paint.clip(x, panelY, width, visibleHeight)) {
             frame(paint, x, panelY, width, panelHeight(), false);
-            if (registry != null) {
+            if (placeholder != null) {
                 boolean hovered = expanded && mouseY < panelY + visibleHeight && hitFilter(mouseX, mouseY);
                 drawFilter(paint, focused && focus == Focus.FILTER, hovered);
             }
@@ -261,11 +296,6 @@ public final class Dropdown<T> extends SettingControl {
         float filterY = panelY() + inset;
         frame(paint, filterX, filterY, innerWidth(), optionHeight, focused || hovered);
         if (filter.value().isEmpty() && !filter.composing()) {
-            String placeholder = switch (registry.key().identifier().getPath()) {
-                case "block" -> "Filter blocks";
-                case "item" -> "Filter items";
-                default -> "Filter";
-            };
             text(paint, placeholder, filterX + inset, filterY, innerWidth() - 2 * inset, optionHeight, MUTED);
         }
         filter.draw(paint, filterX + inset, filterY, innerWidth() - 2 * inset, optionHeight, TEXT, focused);
@@ -290,6 +320,7 @@ public final class Dropdown<T> extends SettingControl {
             paint.rect(listX + contentWidth + paint.pixel(), thumbTop, railWidth - 2 * paint.pixel(),
                     thumbBottom - thumbTop, BORDER);
         }
+        final boolean textChoice = isTextChoice();
         for (int i = firstRow; i < firstRow + visibleRows(); i++) {
             float rowY = listY + (i - firstRow) * optionHeight;
             if (rowY >= bottom) {
@@ -303,11 +334,22 @@ public final class Dropdown<T> extends SettingControl {
             if (highlighted || active || checked) {
                 paint.rect(listX, rowY, contentWidth, optionHeight, OPTION_HIGHLIGHT);
             }
-            float boxX = listX + inset;
-            checkbox(paint, boxX, paint.snap(rowY + (optionHeight - paint.snap(12)) / 2),
-                    checked, highlighted, active);
-            float nameX = boxX + paint.snap(12) + paint.snap(6);
-            text(paint, option.name(), nameX, rowY, listX + contentWidth - nameX - inset, optionHeight, TEXT);
+            float nameX = listX + inset;
+            if (!textChoice) {
+                checkbox(paint, nameX, paint.snap(rowY + (optionHeight - paint.snap(12)) / 2),
+                        checked, highlighted, active);
+                nameX += paint.snap(12) + paint.snap(6);
+            }
+            float nameWidth = listX + contentWidth - nameX - inset;
+            if (textChoice && checked) {
+                final float checkX = listX + contentWidth - inset - paint.snap(8);
+                final float centerY = rowY + optionHeight / 2;
+                paint.line(checkX, centerY, checkX + 3, centerY + 3, LINE, ACCENT);
+                paint.line(checkX + 3, centerY + 3, checkX + 8, centerY - 3, LINE, ACCENT);
+                nameWidth -= paint.snap(11);
+            }
+            text(paint, option.name(), nameX, rowY, nameWidth, optionHeight, TEXT,
+                    textChoice ? MIN_CHOICE_TEXT_SIZE : TEXT_SIZE);
         }
     }
 
@@ -316,29 +358,33 @@ public final class Dropdown<T> extends SettingControl {
         paint.outline(x, y, width, height, 0, Math.max(paint.pixel(), paint.snap(LINE)), active ? FOCUS : BORDER);
     }
 
-    @SuppressWarnings("try")
     private static void text(GuiCanvas paint, String label, float x, float y, float width, float height, int color) {
+        text(paint, label, x, y, width, height, color, TEXT_SIZE);
+    }
+
+    @SuppressWarnings("try")
+    private static void text(GuiCanvas paint, String label, float x, float y, float width, float height, int color,
+            float minimumSize) {
         if (width <= 0) {
             return;
         }
+        final float advance = FontRenderer.width(label, TEXT_SIZE, Weight.REGULAR);
+        final float size = advance > width ? Math.max(minimumSize, TEXT_SIZE * width / advance) : TEXT_SIZE;
+        final String caption = advance * size / TEXT_SIZE <= width + 0.01f ? label : fit(label, width, size);
         try (final GuiCanvas.Clip ignored = paint.clip(x, y, width, height)) {
-            paint.text(fit(label, width), x, y + FontRenderer.baseline(TEXT_SIZE, Weight.REGULAR, height),
-                    TEXT_SIZE, Weight.REGULAR, color);
+            paint.text(caption, x, y + FontRenderer.baseline(size, Weight.REGULAR, height), size, Weight.REGULAR, color);
         }
     }
 
-    private static String fit(String label, float width) {
-        if (FontRenderer.width(label, TEXT_SIZE, Weight.REGULAR) <= width + 0.01f) {
-            return label;
-        }
-        float remaining = width - FontRenderer.width("…", TEXT_SIZE, Weight.REGULAR);
+    private static String fit(String label, float width, float size) {
+        float remaining = width - FontRenderer.width("…", size, Weight.REGULAR);
         if (remaining <= 0) {
             return "";
         }
         int end = 0;
         while (end < label.length()) {
             int next = label.offsetByCodePoints(end, 1);
-            remaining -= FontRenderer.width(label.substring(end, next), TEXT_SIZE, Weight.REGULAR);
+            remaining -= FontRenderer.width(label.substring(end, next), size, Weight.REGULAR);
             if (remaining < 0) {
                 break;
             }
@@ -360,7 +406,7 @@ public final class Dropdown<T> extends SettingControl {
         if (!expanded || y >= this.y + height()) {
             return false;
         }
-        if (registry != null && hitFilter(x, y)) {
+        if (placeholder != null && hitFilter(x, y)) {
             context.focus(this);
             moveFocus(Focus.FILTER);
             positionFilter();
@@ -436,6 +482,12 @@ public final class Dropdown<T> extends SettingControl {
             return traverse(event.hasShiftDown());
         }
         if (focus == Focus.FILTER) {
+            if (event.isConfirmation() && isTextChoice() && shortcuts == 0) {
+                if (!event.repeat()) {
+                    choose(context, firstRow, true);
+                }
+                return true;
+            }
             if (key == KEY_DOWN && shortcuts == 0 && !matches.isEmpty()) {
                 focusOptions();
                 return true;
@@ -465,7 +517,11 @@ public final class Dropdown<T> extends SettingControl {
             return true;
         }
         if (focus == Focus.TRIGGER && isNavigation(key)) {
-            if (!expanded && single != null && registry == null) {
+            if (!expanded && isTextChoice() && (key == KEY_DOWN || key == KEY_RIGHT)) {
+                toggle();
+                return true;
+            }
+            if (!expanded && single != null && placeholder == null) {
                 loadOptions();
                 choose(context, nextRow(key, preferredRow()), false);
                 return true;
@@ -479,6 +535,9 @@ public final class Dropdown<T> extends SettingControl {
 
     @Override
     public boolean charTyped(Context context, String input) {
+        if (isTextChoice() && focus == Focus.OPTION) {
+            moveFocus(Focus.FILTER);
+        }
         if (focus == Focus.FILTER) {
             if (filter.charTyped(input)) {
                 filterChanged();
@@ -507,18 +566,26 @@ public final class Dropdown<T> extends SettingControl {
 
     private void loadOptions() {
         if (options == null) {
-            options = choices.stream().map(value -> {
+            options = choices.get().stream().map(value -> {
                 String id = id(value);
                 String name = displayName(value, id);
-                return new Option<>(value, name, name.toLowerCase(Locale.ROOT), id.toLowerCase(Locale.ROOT));
+                return option(value, name, id);
             }).toList();
             filterChanged();
             firstRow = Math.clamp(firstRow, 0, maxFirstRow());
         }
     }
 
+    private Option<T> option(T value, String name, String id) {
+        return new Option<>(value, name, searchKey(name), searchKey(id));
+    }
+
+    private String searchKey(String text) {
+        return isTextChoice() ? TextBuffer.searchKey(text) : text.toLowerCase(Locale.ROOT);
+    }
+
     private void filterChanged() {
-        String query = filter.value().strip().toLowerCase(Locale.ROOT);
+        String query = searchKey(filter.value().strip());
         if (Objects.equals(query, needle)) {
             return;
         }
@@ -533,10 +600,16 @@ public final class Dropdown<T> extends SettingControl {
     }
 
     private String id(T value) {
-        return registry == null ? ((Enum<?>) value).name() : Objects.toString(registry.getKey(value), "");
+        if (registry != null) {
+            return Objects.toString(registry.getKey(value), "");
+        }
+        return value instanceof Enum<?> choice ? choice.name() : value.toString();
     }
 
     private String displayName(T value, String id) {
+        if (isTextChoice()) {
+            return id;
+        }
         if (registry == null) {
             final String label = value.toString();
             return label.equals(id) ? humanize(id.toLowerCase(Locale.ROOT)) : label;
@@ -572,16 +645,19 @@ public final class Dropdown<T> extends SettingControl {
         }
         T value = matches.get(index).value();
         if (single != null) {
-            if (!Objects.equals(single.get(), value)) {
+            final boolean changed = !Objects.equals(single.get(), value);
+            if (changed) {
                 try {
                     single.set(value);
                 } catch (IllegalArgumentException ignored) {
                     return;
                 }
-                context.commit();
             }
             if (close) {
                 toggle();
+            }
+            if (changed) {
+                context.commit();
             }
             return;
         }
@@ -619,13 +695,13 @@ public final class Dropdown<T> extends SettingControl {
     }
 
     private boolean traverse(boolean backward) {
-        Focus next = backward ? switch (focus) {
+        final Focus next = backward ? switch (focus) {
             case TRIGGER -> null;
             case FILTER -> Focus.TRIGGER;
-            case OPTION -> registry != null ? Focus.FILTER : Focus.TRIGGER;
-            case CLEAR -> !matches.isEmpty() ? Focus.OPTION : registry != null ? Focus.FILTER : Focus.TRIGGER;
+            case OPTION -> placeholder != null ? Focus.FILTER : Focus.TRIGGER;
+            case CLEAR -> !matches.isEmpty() ? Focus.OPTION : placeholder != null ? Focus.FILTER : Focus.TRIGGER;
         } : switch (focus) {
-            case TRIGGER -> registry != null ? Focus.FILTER : !matches.isEmpty() ? Focus.OPTION : clearFocusTarget();
+            case TRIGGER -> placeholder != null ? Focus.FILTER : !matches.isEmpty() ? Focus.OPTION : clearFocusTarget();
             case FILTER -> !matches.isEmpty() ? Focus.OPTION : clearFocusTarget();
             case OPTION -> clearFocusTarget();
             case CLEAR -> null;
@@ -645,7 +721,7 @@ public final class Dropdown<T> extends SettingControl {
         if (clearFocusTarget() != null) {
             return Focus.CLEAR;
         }
-        return !matches.isEmpty() ? Focus.OPTION : registry != null ? Focus.FILTER : Focus.TRIGGER;
+        return !matches.isEmpty() ? Focus.OPTION : placeholder != null ? Focus.FILTER : Focus.TRIGGER;
     }
 
     private Focus clearFocusTarget() {
@@ -655,7 +731,17 @@ public final class Dropdown<T> extends SettingControl {
     private void toggle() {
         expanded = !expanded;
         if (expanded) {
+            if (isTextChoice()) {
+                filter.set("");
+                firstRow = 0;
+                scrollRemainder = 0;
+                if (options != null) {
+                    filterChanged();
+                }
+            }
             loadOptions();
+            moveFocus(isTextChoice() ? Focus.FILTER : Focus.TRIGGER);
+            return;
         }
         moveFocus(Focus.TRIGGER);
     }
@@ -668,8 +754,8 @@ public final class Dropdown<T> extends SettingControl {
     }
 
     private void focusOptions() {
+        activeRow = isTextChoice() && focus == Focus.FILTER ? firstRow : preferredRow();
         moveFocus(Focus.OPTION);
-        activeRow = preferredRow();
         scrollToActive();
     }
 
@@ -747,7 +833,7 @@ public final class Dropdown<T> extends SettingControl {
     }
 
     private float panelHeight() {
-        return 2 * inset + listHeight() + (registry != null ? optionHeight + gap : 0)
+        return 2 * inset + listHeight() + (placeholder != null ? optionHeight + gap : 0)
                 + (multiple != null ? clearHeight + gap : 0);
     }
 
@@ -756,7 +842,7 @@ public final class Dropdown<T> extends SettingControl {
     }
 
     private float listY() {
-        return panelY() + inset + (registry != null ? optionHeight + gap : 0);
+        return panelY() + inset + (placeholder != null ? optionHeight + gap : 0);
     }
 
     private float innerWidth() {
@@ -764,7 +850,15 @@ public final class Dropdown<T> extends SettingControl {
     }
 
     private float triggerX() {
-        return x + width - triggerWidth;
+        return x + width - triggerWidth();
+    }
+
+    private float triggerY() {
+        return y + (rowHeight - optionHeight) * (isTextChoice() ? 1 : 0.5f);
+    }
+
+    private float triggerWidth() {
+        return isTextChoice() ? width : Math.min(width, triggerWidth);
     }
 
     private float triggerTrailingSpace() {
@@ -772,7 +866,7 @@ public final class Dropdown<T> extends SettingControl {
     }
 
     float triggerCaptionWidth() {
-        return triggerWidth - gap - triggerTrailingSpace();
+        return triggerWidth() - gap - triggerTrailingSpace();
     }
 
     float clearCaptionWidth() {
@@ -793,7 +887,10 @@ public final class Dropdown<T> extends SettingControl {
     }
 
     private boolean hitTrigger(float px, float py) {
-        return hit(px, py, triggerX(), y, triggerWidth, rowHeight);
+        if (isTextChoice()) {
+            return hit(px, py, triggerX(), triggerY(), triggerWidth(), optionHeight);
+        }
+        return hit(px, py, triggerX(), y, triggerWidth(), rowHeight);
     }
 
     private boolean hitList(float px, float py) {

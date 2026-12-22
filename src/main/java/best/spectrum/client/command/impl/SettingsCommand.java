@@ -112,6 +112,8 @@ public final class SettingsCommand implements ClientCommand {
                 }
                 s.set(Boolean.parseBoolean(input));
             }
+            case TextSetting s when s.hasChoices() -> s.set(s.choices().stream()
+                    .filter(input.trim()::equalsIgnoreCase).findFirst().orElseThrow(IllegalArgumentException::new));
             case TextSetting s -> s.set(input);
             case ColorSetting s -> s.set(Rgba.parseHex(input.trim()));
             case IntSetting s -> s.set(Integer.parseInt(input));
@@ -172,6 +174,7 @@ public final class SettingsCommand implements ClientCommand {
 
     private static Stream<String> choices(Setting<?> setting) {
         if (setting instanceof BooleanSetting) return Stream.of("true", "false");
+        if (setting instanceof TextSetting s) return s.choices().stream();
         if (setting instanceof ColorSetting s) return Stream.of(s.get().toHex());
         if (setting instanceof EnumSetting<?> s) return s.choices().stream().map(Enum::name);
         if (setting instanceof EnumMultiSelectSetting<?> s) return Stream.concat(Stream.of("[]"), s.choices().stream().map(Enum::name));
