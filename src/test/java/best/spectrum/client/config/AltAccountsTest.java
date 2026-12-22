@@ -1,0 +1,112 @@
+/*
+ * Copyright (c) 2026 Spectrum Development
+ *
+ * Licensed under CC BY-NC-SA 4.0. See LICENSE for details.
+ * SPDX-License-Identifier: CC-BY-NC-SA-4.0
+ */
+
+package best.spectrum.client.config;
+
+import best.spectrum.client.alt.Credentials;
+import best.spectrum.client.alt.SavedAlt;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class AltAccountsTest {
+    @TempDir
+    Path root;
+
+    @Test
+    void banRecordingRequiresExplicitOptInAndPreservesHistoryWhenDisabled() throws IOException {
+        final AltAccounts accounts = new AltAccounts(root.resolve("altmanager"));
+        accounts.load();
+        final SavedAlt first = accounts.save(null, account("First", "token"));
+        accounts.save(null, account("Second", "other"));
+
+        accounts.recordBan(first.uuid(), 1234);
+        assertFalse(accounts.recordsHypixelBans());
+        assertNull(accounts.accounts().getFirst().hypixelUnbanAt());
+
+        accounts.setRecordHypixelBans(true);
+        accounts.load();
+        assertTrue(accounts.recordsHypixelBans());
+        accounts.recordBan(first.uuid(), 1234);
+        accounts.recordBan(UUID.randomUUID(), 0);
+        accounts.setRecordHypixelBans(false);
+        accounts.recordBan(first.uuid(), 0);
+        accounts.load();
+
+        assertFalse(accounts.recordsHypixelBans());
+        assertEquals(2, accounts.accounts().size());
+        assertEquals(1234L, accounts.accounts().getFirst().hypixelUnbanAt());
+        assertNull(accounts.accounts().getLast().hypixelUnbanAt());
+    }
+
+    @Test
+    void readsOldAccountsAndPreservesRefreshAndBanOnTokenLogin() throws IOException {
+        final Path directory = root.resolve("altmanager");
+        final AltAccounts accounts = new AltAccounts(directory);
+        accounts.load();
+        final Path file = directory.resolve("accounts.json");
+        Files.writeString(file, """
+                {"schemaVersion":3,"accounts":[{"id":"one","username":"First",
+                 "uuid":"00000000-0000-0000-0000-000000000001","accessToken":"old",
+                 "refreshToken":"rotate","clientId":"oauth","liveAuth":true,"expiresAt":100,
+                 "source":"Manual","invalid":true,"invalidReason":"failed","hypixelUnbanAt":0}]}
+                """);
+        accounts.load();
+        assertFalse(accounts.recordsHypixelBans());
+        final SavedAlt old = accounts.accounts().getFirst();
+        final SavedAlt result = accounts.save(null, new SavedAlt("two", "NewName", old.uuid(),
+                Credentials.token("new", "Manual"), 222, false, null));
+        accounts.load();
+
+        assertEquals(List.of(result), accounts.accounts());
+        assertEquals("one", result.id());
+        assertEquals("NewName", result.username());
+        assertEquals(0L, result.hypixelUnbanAt());
+        assertFalse(result.invalid());
+        assertEquals(new Credentials("new", "rotate", "oauth", true, "Manual"), result.credentials());
+        if (directory.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+            assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(file));
+            assertEquals(PosixFilePermissions.fromString("rwx------"), Files.getPosixFilePermissions(directory));
+        }
+    }
+
+    @Test
+    void staleResultsCannotResurrectDeletedCredentials() throws IOException {
+        final AltAccounts accounts = new AltAccounts(root);
+        accounts.load();
+        final SavedAlt first = accounts.save(null, account("First", "token"));
+        accounts.remove(List.of(first));
+        assertThrows(IOException.class, () -> accounts.save(first, first));
+        accounts.invalidate(first);
+        accounts.load();
+        assertTrue(accounts.accounts().isEmpty());
+    }
+
+    @Test
+    void malformedFileIsLeftUntouched() throws IOException {
+        final AltAccounts accounts = new AltAccounts(root);
+        final Path path = Files.writeString(root.resolve("accounts.json"), "{\"accounts\":[{}]}");
+        assertThrows(IOException.class, accounts::load);
+        assertEquals("{\"accounts\":[{}]}", Files.readString(path));
+    }
+
+    private static SavedAlt account(String name, String token) {
+        return new SavedAlt(name, name, UUID.randomUUID(), Credentials.token(token, "Manual"), 0, false, null);
+    }
+}

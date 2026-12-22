@@ -93,8 +93,10 @@ java {
 }
 
 processResources {
+    def microsoftClientId = providers.gradleProperty('microsoft_client_id').getOrElse('').trim()
     def metadata = [
         version: project.version,
+        microsoftClientId: microsoftClientId ? UUID.fromString(microsoftClientId).toString() : '',
         // Fabric normalizes pre-release and release candidate version IDs.
         minecraft: minecraft_version.replaceAll(/-(pre|rc)-/, '-$1.'),
         loader: loader_version

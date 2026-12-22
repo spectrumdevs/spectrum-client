@@ -7,23 +7,61 @@
 
 package best.spectrum.client.mixin;
 
+import best.spectrum.client.alt.AltSessions;
+import best.spectrum.client.alt.HypixelBan;
+import best.spectrum.client.config.AltAccounts;
 import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.MovementPacketSentEvent;
 import best.spectrum.client.util.rotation.Rotation;
 import best.spectrum.client.util.rotation.RotationManager;
 import io.netty.channel.ChannelFutureListener;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.User;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.network.ClientboundPacketListener;
 import net.minecraft.network.Connection;
+import net.minecraft.network.DisconnectionDetails;
+import net.minecraft.network.ProtocolInfo;
+import net.minecraft.network.ServerConnectionDetails;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.network.protocol.handshake.ClientIntent;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.io.IOException;
+import java.time.Instant;
+
 @Mixin(Connection.class)
 abstract class ConnectionMixin {
+    @Unique private volatile User spectrum$hypixelUser;
+
+    @Inject(method = "initiateServerboundConnection", at = @At("HEAD"))
+    private void spectrum$captureAccount(ServerConnectionDetails server, ProtocolInfo<?> outbound,
+                                         ProtocolInfo<?> inbound, ClientboundPacketListener listener,
+                                         ClientIntent intent, CallbackInfo callback) {
+        final User user = Minecraft.getInstance().getUser();
+        spectrum$hypixelUser = intent != ClientIntent.STATUS && AltSessions.isManaged(user)
+                && AltAccounts.getInstance().recordsHypixelBans() && HypixelBan.isHypixel(server.host()) ? user : null;
+    }
+
+    @Inject(method = "disconnect(Lnet/minecraft/network/DisconnectionDetails;)V", at = @At("HEAD"))
+    private void spectrum$recordBan(DisconnectionDetails details, CallbackInfo callback) {
+        final User user = spectrum$hypixelUser;
+        if (user == null || !AltSessions.isManaged(user) || !AltAccounts.getInstance().recordsHypixelBans()) return;
+
+        HypixelBan.parse(details.reason().getString(), Instant.now().getEpochSecond()).ifPresent(ban -> {
+            try {
+                AltAccounts.getInstance().recordBan(user.getProfileId(), ban.unbanAtEpochSeconds());
+            } catch (IOException ignored) {
+                // A failed status update must never interrupt disconnect handling.
+            }
+        });
+    }
+
     @Inject(method = "sendPacket", at = @At("RETURN"))
     private void spectrum$movementPacketSent(Packet<?> packet, ChannelFutureListener listener, boolean flush,
                                              CallbackInfo callback) {

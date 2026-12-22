@@ -35,6 +35,7 @@
         "TextDisplayRendererMixin",
         "TextFeatureRendererMixin",
         "TextInputManagerAccessor",
+        "TitleScreenMixin",
         "WindowMixin"
     ],
     "injectors": {
