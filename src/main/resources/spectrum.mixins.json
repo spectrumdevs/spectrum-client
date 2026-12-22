@@ -15,6 +15,7 @@
         "KeyboardHandlerMixin",
         "KeyboardInputMixin",
         "KeyMappingAccessor",
+        "LevelExtractorMixin",
         "LevelRendererMixin",
         "LightmapRenderStateExtractorMixin",
         "LivingEntityMixin",
