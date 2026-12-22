@@ -12,7 +12,7 @@ This guide sets the coding standards for contributions to Spectrum Client.
 ## Packages and classes
 
 - Use the nearest comparable feature as a guide when placing a supporting class. Packages such as `command`, `event`, `config`, `mixin`, and `ui` are useful starting points.
-- Under `module.impl`, keep the registry in its category package. A single-class module goes in `<category>.modules`, as in `movement.modules.Sprint`. A module with several classes gets its own package there, as in `combat.modules.spearkill`.
+- Under `module.impl`, keep the registry in its category package. A single-class module goes in `<category>.modules`, as in `movement.modules.Flight`. A module with several classes gets its own package there, as in `combat.modules.spearkill`.
 - A small behavior can live directly in a mixin. As it grows, move it into the feature that owns it and have the mixin call it.
 - Put constants and fields first, constructors next, and methods after them. Keep related methods together. Give fields and methods the narrowest visibility their callers need, and expose behavior through methods where practical.
 

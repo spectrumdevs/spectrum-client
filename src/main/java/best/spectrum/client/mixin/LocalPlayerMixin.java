@@ -11,7 +11,6 @@ import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.SendMovementPacketsEvent;
 import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.impl.movement.modules.Flight;
-import best.spectrum.client.module.impl.movement.modules.Sprint;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -105,17 +104,6 @@ abstract class LocalPlayerMixin {
             original.call(connection, event.replacement());
         }
         EventManager.getInstance().post(new SendMovementPacketsEvent.Post(player));
-    }
-
-    @ModifyExpressionValue(method = "aiStep", at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/world/entity/player/Input;sprint()Z"
-    ))
-    private boolean spectrum$requestSprint(boolean sprintPressed) {
-        if (!sprintPressed) {
-            ModuleManager.getInstance().find(Sprint.class).orElseThrow();
-        }
-        return true;
     }
 
     @ModifyExpressionValue(method = "aiStep", at = @At(value = "FIELD",
