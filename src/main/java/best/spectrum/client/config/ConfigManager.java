@@ -8,12 +8,11 @@
 package best.spectrum.client.config;
 
 import best.spectrum.client.SpectrumClient;
+import best.spectrum.client.config.ModuleProfileCodec.Profile;
+import best.spectrum.client.config.ModuleProfileCodec.State;
 import best.spectrum.client.module.Module;
 import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.impl.client.modules.ClickGUI;
-import best.spectrum.client.module.input.Keybind;
-import best.spectrum.client.module.setting.Setting;
-import best.spectrum.client.module.setting.SettingGroup;
 import best.spectrum.client.util.ChatFormatter;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -39,6 +38,7 @@ public final class ConfigManager {
     private static ConfigManager instance;
 
     private final ModuleManager modules;
+    private final ModuleProfileCodec profiles;
     private final Path activeFile;
     private final Path clientFile;
     private final Path savedConfigs;
@@ -46,8 +46,9 @@ public final class ConfigManager {
     private final ClickGuiConfig clickGui;
     private char prefix = DEFAULT_PREFIX;
 
-    private ConfigManager(Path directory, ModuleManager modules) {
+    ConfigManager(Path directory, ModuleManager modules) {
         this.modules = modules;
+        profiles = new ModuleProfileCodec(modules);
         activeFile = directory.resolve("config.json");
         clientFile = directory.resolve("client.json");
         savedConfigs = directory.resolve("configs");
@@ -57,7 +58,7 @@ public final class ConfigManager {
 
     public static void init() {
         if (instance == null) {
-            Path directory = FabricLoader.getInstance().getConfigDir().resolve(SpectrumClient.MOD_ID);
+            final Path directory = FabricLoader.getInstance().getConfigDir().resolve(SpectrumClient.MOD_ID);
             instance = new ConfigManager(directory, ModuleManager.registerModules());
             instance.restoreStartup();
         }
@@ -103,8 +104,8 @@ public final class ConfigManager {
     }
 
     public LoadResult loadConfig(String name) throws IOException {
-        JsonObject encoded = JsonFile.read(savedConfigPath(name));
-        List<String> skipped = applyModules(decodeModules(encoded));
+        final JsonObject encoded = JsonFile.read(savedConfigPath(name));
+        final List<String> skipped = applyModules(profiles.decode(encoded));
         try {
             saveActive();
             return new LoadResult(skipped, null);
@@ -114,13 +115,13 @@ public final class ConfigManager {
     }
 
     public void removeConfig(String name) throws IOException {
-        Path file = savedConfigPath(name);
+        final Path file = savedConfigPath(name);
         JsonFile.requireRegularFile(file);
         Files.delete(file);
     }
 
     public List<String> listConfigs() throws IOException {
-        try (Stream<Path> files = Files.list(savedConfigs)) {
+        try (final Stream<Path> files = Files.list(savedConfigs)) {
             return files.filter(Files::isRegularFile)
                     .map(file -> file.getFileName().toString())
                     .filter(name -> name.endsWith(JSON_EXTENSION))
@@ -133,7 +134,7 @@ public final class ConfigManager {
         }
     }
 
-    private void restoreStartup() {
+    void restoreStartup() {
         try {
             Files.createDirectories(savedConfigs);
         } catch (IOException failure) {
@@ -141,18 +142,18 @@ public final class ConfigManager {
         }
 
         restoreClient();
+        final JsonFile active = JsonFile.readForUpdate(activeFile);
         try {
             clickGui.restore();
         } catch (IOException failure) {
             LOGGER.error("Could not restore ClickGUI config at {}", clickGui.path(), failure);
         }
 
-        JsonFile active = JsonFile.readForUpdate(activeFile);
-        ModuleProfile profile = decodeModules(active.encoded());
+        final Profile profile = profiles.decode(active.encoded());
         applyModules(profile);
         if (active.needsRepair(profile.malformed()) || active.encoded().has(clickGuiSettings.id())) {
             try {
-                writeModules(active, profile.malformed());
+                writeModules(active, profile);
             } catch (IOException failure) {
                 LOGGER.error("Could not write module config to {}", activeFile, failure);
             }
@@ -160,11 +161,11 @@ public final class ConfigManager {
     }
 
     private void restoreClient() {
-        JsonFile client = JsonFile.readForUpdate(clientFile);
-        JsonElement encodedPrefix = client.encoded().get("prefix");
-        Character savedPrefix = readPrefix(encodedPrefix);
+        final JsonFile client = JsonFile.readForUpdate(clientFile);
+        final JsonElement encodedPrefix = client.encoded().get("prefix");
+        final Character savedPrefix = readPrefix(encodedPrefix);
         prefix = savedPrefix == null ? DEFAULT_PREFIX : savedPrefix;
-        boolean malformed = encodedPrefix != null && savedPrefix == null;
+        final boolean malformed = encodedPrefix != null && savedPrefix == null;
         if (client.needsRepair(malformed)) {
             client.encoded().addProperty("prefix", String.valueOf(prefix));
             try {
@@ -182,93 +183,26 @@ public final class ConfigManager {
         return savedConfigs.resolve(name + JSON_EXTENSION);
     }
 
-    private ModuleProfile decodeModules(JsonObject encoded) {
-        List<ModuleState> states = new ArrayList<>();
-        boolean malformed = false;
-        for (Module module : modules.modules()) {
-            if (module == clickGuiSettings) {
-                continue;
-            }
-            JsonElement encodedEntry = encoded.get(module.id());
-            malformed |= encodedEntry != null && !encodedEntry.isJsonObject();
-            JsonObject entry = objectOrEmpty(encodedEntry);
-            JsonElement encodedSettings = entry.get("settings");
-            malformed |= encodedSettings != null && !encodedSettings.isJsonObject();
-            JsonObject settings = objectOrEmpty(encodedSettings);
-            List<Runnable> updates = new ArrayList<>();
-            for (SettingGroup group : module.groups()) {
-                for (Setting<?> setting : group.settings()) {
-                    final SettingsJsonCodec.Decoded<Runnable> decoded =
-                            SettingsJsonCodec.decode(setting, settings.get(setting.id()));
-                    malformed |= decoded.malformed();
-                    updates.add(decoded.value());
-                }
-            }
-            Keybind keybind = Keybind.UNBOUND;
-            boolean enabled = false;
-            if (module.isToggleable()) {
-                final SettingsJsonCodec.Decoded<Keybind> bind =
-                        SettingsJsonCodec.decodeKeybind(entry.get("keybind"), Keybind.UNBOUND);
-                malformed |= bind.malformed();
-                keybind = bind.value();
-                enabled = module.enabledByDefault();
-                JsonElement encodedEnabled = entry.get("enabled");
-                if (encodedEnabled instanceof JsonPrimitive value && value.isBoolean()) {
-                    enabled = value.getAsBoolean();
-                } else if (encodedEnabled != null) {
-                    malformed = true;
-                }
-            }
-            states.add(new ModuleState(module, enabled, keybind, updates));
-        }
-
-        return new ModuleProfile(states, malformed);
-    }
-
-    private List<String> applyModules(ModuleProfile profile) {
-        for (ModuleState state : profile.states()) {
+    private List<String> applyModules(Profile profile) {
+        for (final State state : profile.states()) {
             state.settings().forEach(Runnable::run);
             if (state.module().isToggleable()) {
                 modules.setKeybind(state.module(), state.bind());
             }
         }
 
-        List<String> skipped = new ArrayList<>();
-        for (ModuleState state : profile.states()) {
-            if (!state.module().isToggleable()) {
-                continue;
-            }
+        final List<String> skipped = new ArrayList<>();
+        for (final State state : profile.states()) {
+            final Module module = state.module();
+            if (!module.isToggleable()) continue;
             try {
-                modules.setEnabled(state.module(), state.enabled());
+                modules.setEnabled(module, state.enabled());
             } catch (RuntimeException | Error failure) {
-                LOGGER.error("Could not restore enabled state for module {}", state.module().id(), failure);
-                skipped.add(state.module().name());
+                LOGGER.error("Could not restore enabled state for module {}", module.id(), failure);
+                skipped.add(module.name());
             }
         }
         return List.copyOf(skipped);
-    }
-
-    private JsonObject encodeModules() {
-        JsonObject encoded = new JsonObject();
-        for (Module module : modules.modules()) {
-            if (module == clickGuiSettings) {
-                continue;
-            }
-            JsonObject settings = new JsonObject();
-            for (SettingGroup group : module.groups()) {
-                for (Setting<?> setting : group.settings()) {
-                    settings.add(setting.id(), SettingsJsonCodec.encode(setting));
-                }
-            }
-            JsonObject entry = new JsonObject();
-            if (module.isToggleable()) {
-                entry.addProperty("enabled", module.isEnabled());
-                entry.add("keybind", SettingsJsonCodec.encodeKeybind(module.keybind()));
-            }
-            entry.add("settings", settings);
-            encoded.add(module.id(), entry);
-        }
-        return encoded;
     }
 
     private void saveActiveAndLog() {
@@ -312,21 +246,21 @@ public final class ConfigManager {
     }
 
     private void saveModules(Path path) throws IOException {
-        JsonFile file = JsonFile.readForUpdate(path);
-        writeModules(file, decodeModules(file.encoded()).malformed());
+        final JsonFile file = JsonFile.readForUpdate(path);
+        writeModules(file, profiles.decode(file.encoded()));
     }
 
-    private void writeModules(JsonFile file, boolean malformed) throws IOException {
+    private void writeModules(JsonFile file, Profile profile) throws IOException {
         file.encoded().remove(clickGuiSettings.id());
-        JsonFile.mergeChanges(file.encoded(), encodeModules());
-        file.write(malformed);
+        profiles.encode(file.encoded());
+        file.write(profile.malformed());
     }
 
     private static Character readPrefix(JsonElement encoded) {
         if (encoded instanceof JsonPrimitive value && value.isString()) {
-            String text = value.getAsString();
+            final String text = value.getAsString();
             if (text.length() == 1) {
-                char candidate = text.charAt(0);
+                final char candidate = text.charAt(0);
                 if (candidate >= '!' && candidate <= '~' && candidate != '/' && !Character.isLetterOrDigit(candidate)) {
                     return candidate;
                 }
@@ -335,16 +269,6 @@ public final class ConfigManager {
         return null;
     }
 
-    private static JsonObject objectOrEmpty(JsonElement encoded) {
-        return encoded instanceof JsonObject object ? object : new JsonObject();
-    }
-
     public record LoadResult(List<String> skippedTransitions, IOException activeWriteFailure) {
-    }
-
-    private record ModuleProfile(List<ModuleState> states, boolean malformed) {
-    }
-
-    private record ModuleState(Module module, boolean enabled, Keybind bind, List<Runnable> settings) {
     }
 }
