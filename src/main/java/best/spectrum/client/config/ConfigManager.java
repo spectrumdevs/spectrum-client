@@ -13,6 +13,7 @@ import best.spectrum.client.config.ModuleProfileCodec.State;
 import best.spectrum.client.module.Module;
 import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.impl.client.modules.ClickGUI;
+import best.spectrum.client.module.impl.client.modules.HUD;
 import best.spectrum.client.util.ChatFormatter;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -46,6 +47,8 @@ public final class ConfigManager {
     private final Path savedConfigs;
     private final ClickGUI clickGuiSettings;
     private final ClickGuiConfig clickGui;
+    private final HUD hudModule;
+    private final HudConfig hud;
     private char prefix = DEFAULT_PREFIX;
 
     ConfigManager(Path directory, ModuleManager modules) {
@@ -56,6 +59,8 @@ public final class ConfigManager {
         savedConfigs = directory.resolve("configs");
         clickGuiSettings = modules.find(ClickGUI.class).orElseThrow();
         clickGui = new ClickGuiConfig(directory.resolve("clickgui.json"), clickGuiSettings);
+        hudModule = modules.find(HUD.class).orElseThrow();
+        hud = new HudConfig(directory.resolve("hud.json"), hudModule);
     }
 
     public static void init() {
@@ -75,6 +80,7 @@ public final class ConfigManager {
 
     public static void saveOnShutdown() {
         if (instance != null) {
+            instance.saveHudAndLog(false);
             instance.saveActiveAndLog();
             instance.saveClickGuiAndLog(false);
         }
@@ -98,6 +104,7 @@ public final class ConfigManager {
 
     public void saveClickGuiState(ClickGuiState state) {
         rememberClickGuiState(state);
+        saveHudAndLog(false);
         saveClickGuiAndLog(false);
     }
 
@@ -145,15 +152,23 @@ public final class ConfigManager {
 
         restoreClient();
         final JsonFile active = JsonFile.readForUpdate(activeFile);
+        final JsonFile clickGuiFile = JsonFile.readForUpdate(clickGui.path());
         try {
-            clickGui.restore();
+            hud.restore(clickGuiFile.encoded().get(ClickGuiConfig.LEGACY_HUD),
+                    legacyHudSettings(active));
+        } catch (IOException failure) {
+            LOGGER.error("Could not restore HUD config at {}", hud.path(), failure);
+        }
+        try {
+            clickGui.restore(clickGuiFile, hud.isPersisted());
         } catch (IOException failure) {
             LOGGER.error("Could not restore ClickGUI config at {}", clickGui.path(), failure);
         }
 
         final Profile profile = profiles.decode(active.encoded(), true);
         applyModules(profile);
-        if (active.needsRepair(profile.malformed()) || active.encoded().has(clickGuiSettings.id())) {
+        if (active.needsRepair(profile.malformed()) || active.encoded().has(clickGuiSettings.id())
+                || hud.isPersisted() && legacyHudSettings(active) != null) {
             try {
                 writeModules(active, profile);
             } catch (IOException failure) {
@@ -183,6 +198,10 @@ public final class ConfigManager {
             throw new IllegalArgumentException("Config names use a-z, 0-9, - or _.");
         }
         return savedConfigs.resolve(name + JSON_EXTENSION);
+    }
+
+    private JsonElement legacyHudSettings(JsonFile file) {
+        return file.encoded().get(hudModule.id()) instanceof JsonObject hudEntry ? hudEntry.get("settings") : null;
     }
 
     private List<String> applyModules(Profile profile) {
@@ -242,6 +261,8 @@ public final class ConfigManager {
     public void saveAfterSettingChange(Module module) {
         if (module == clickGuiSettings) {
             saveClickGuiAndLog(true);
+        } else if (module == hudModule) {
+            saveHudAndLog(true);
         } else {
             saveActiveAfterChange();
         }
@@ -249,11 +270,22 @@ public final class ConfigManager {
 
     private void saveClickGuiAndLog(boolean reportInChat) {
         try {
-            clickGui.save();
+            clickGui.save(hud.isPersisted());
         } catch (IOException failure) {
             LOGGER.warn("Could not write ClickGUI config to {}", clickGui.path(), failure);
             if (reportInChat) {
                 ChatFormatter.warning("Could not save ClickGUI settings. Retrying on the next save or on exit.");
+            }
+        }
+    }
+
+    private void saveHudAndLog(boolean reportInChat) {
+        try {
+            hud.save();
+        } catch (IOException failure) {
+            LOGGER.warn("Could not write HUD config to {}", hud.path(), failure);
+            if (reportInChat) {
+                ChatFormatter.warning("Could not save HUD settings. Retrying on the next save or on exit.");
             }
         }
     }
@@ -274,6 +306,9 @@ public final class ConfigManager {
 
     private void writeModules(JsonFile file, Profile profile) throws IOException {
         file.encoded().remove(clickGuiSettings.id());
+        if (hud.isPersisted() && file.encoded().get(hudModule.id()) instanceof JsonObject hudEntry) {
+            hudEntry.remove("settings");
+        }
         profiles.encode(file.encoded(), profile);
         file.write(profile.malformed());
     }

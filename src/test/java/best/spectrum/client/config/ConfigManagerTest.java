@@ -164,6 +164,30 @@ class ConfigManagerTest {
         assertEquals("{", Files.readString(profile));
     }
 
+    @Test
+    void migratesLegacyHudAndRetainsWidgetsFromAbsentMods() throws IOException {
+        final Path clickGui = directory.resolve("clickgui.json");
+        Files.writeString(clickGui, """
+                {"hud": {"order": ["xaero"], "widgets": {"xaero": {"visible": true}}}}
+                """);
+        Files.writeString(active, """
+                {"hud": {"settings": {"margin": 22}}, "ui": {"settings": {"size": 9.9}}}
+                """);
+
+        config.restoreStartup();
+
+        final JsonObject hud = JsonFile.read(directory.resolve("hud.json"));
+        assertEquals(22, hud.getAsJsonObject("settings").get("margin").getAsInt());
+        assertEquals("xaero", hud.getAsJsonArray("order").get(0).getAsString());
+        assertTrue(hud.getAsJsonObject("widgets").getAsJsonObject("xaero").get("visible").getAsBoolean());
+        assertFalse(JsonFile.read(clickGui).has("hud"));
+        final JsonObject profile = JsonFile.read(active);
+        assertFalse(profile.getAsJsonObject("hud").has("settings"));
+        final JsonObject font = profile.getAsJsonObject("ui").getAsJsonObject("settings");
+        assertFalse(font.has("size"));
+        assertEquals(110, font.get("font-scale").getAsInt());
+    }
+
     private String readOnlyBackup() throws IOException {
         try (final Stream<Path> paths = Files.list(directory)) {
             final List<Path> backups = paths.filter(path -> path.toString().endsWith(".bak")).toList();

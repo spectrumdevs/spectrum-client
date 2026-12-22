@@ -13,6 +13,7 @@ import best.spectrum.client.config.ConfigManager;
 import best.spectrum.client.module.Module;
 import best.spectrum.client.module.ModuleCategory;
 import best.spectrum.client.module.ModuleManager;
+import best.spectrum.client.module.impl.client.modules.HUD;
 import best.spectrum.client.module.setting.Setting;
 import best.spectrum.client.ui.clickgui.CategoryPanel.ModuleRow;
 import best.spectrum.client.ui.clickgui.DropdownPanel.ControlLayout;
@@ -76,6 +77,7 @@ public final class ClickGuiOverlay {
     private final Map<SettingControl, Row> controlOwners = new IdentityHashMap<>();
     private final SearchBar search = new SearchBar();
     private final SettingControl.Context context = new ControlContext();
+    private final HUD hud;
     private final CategoryPanel clonePanel;
     private final ActionButton cloneButton = new ActionButton("Clone Module", this::openClonePicker);
     private List<Module> clones;
@@ -112,6 +114,7 @@ public final class ClickGuiOverlay {
         modules = ModuleManager.getInstance();
         config = ConfigManager.getInstance();
         final ClickGuiState state = config.clickGuiState();
+        hud = modules.find(HUD.class).orElseThrow();
         for (ModuleCategory category : modules.categories()) {
             final CategoryPanel panel = new CategoryPanel(category, modules.modules(category), state, this::removeClone);
             panels.put(category, panel);
@@ -169,12 +172,16 @@ public final class ClickGuiOverlay {
         modifiers = 0;
     }
 
-    public void paint(GuiCanvas paint, double pointerX, double pointerY, float alpha) {
+    public void paint(GuiCanvas paint, double pointerX, double pointerY, float alpha, boolean drawHud) {
         animations.beginFrame(config.clickGuiSettings().animationsEnabled());
         layout(paint.viewport());
         removeHiddenFocus();
         mouseX = (float) pointerX;
         mouseY = (float) pointerY;
+        if (drawHud) {
+            hud.draw(paint.graphics(), 1);
+            paint.graphics().nextStratum();
+        }
         paint.opacity(alpha);
 
         boolean overSearch = searchOpen && search.bounds().contains(mouseX, mouseY);

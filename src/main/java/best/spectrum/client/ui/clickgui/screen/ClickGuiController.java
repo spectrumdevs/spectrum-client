@@ -68,6 +68,13 @@ public final class ClickGuiController {
         return session != null;
     }
 
+    /** Let the compositor draw the live HUD and the editor preview in a single pass. */
+    public static boolean deferHud() {
+        if (session == null) return false;
+        session.drawHud = true;
+        return true;
+    }
+
     public static double baseMouseX(double liveX, Window window) {
         return session == null ? liveX : session.baseMouseX * window.getGuiScaledWidth();
     }
@@ -87,7 +94,9 @@ public final class ClickGuiController {
         }
         float alpha = current.alpha();
         Point mouse = current.pointer();
-        overlay.paint(paint, mouse.x(), mouse.y(), alpha);
+        final boolean drawHud = current.drawHud;
+        current.drawHud = false;
+        overlay.paint(paint, mouse.x(), mouse.y(), alpha, drawHud);
         current.updateImeArea(paint.viewport());
     }
 
@@ -475,6 +484,7 @@ public final class ClickGuiController {
         final double baseMouseX;
         final double baseMouseY;
         private final AnimationManager animations = new AnimationManager();
+        private boolean drawHud;
         private boolean closing;
         private long closingAt;
         private Screen baseTextScreen;

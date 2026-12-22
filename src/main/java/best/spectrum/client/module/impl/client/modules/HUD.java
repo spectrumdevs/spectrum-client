@@ -1,0 +1,212 @@
+/*
+ * Copyright (c) 2026 Spectrum Development
+ *
+ * Licensed under CC BY-NC-SA 4.0. See LICENSE for details.
+ * SPDX-License-Identifier: CC-BY-NC-SA-4.0
+ */
+
+package best.spectrum.client.module.impl.client.modules;
+
+import best.spectrum.client.config.ConfigManager;
+import best.spectrum.client.event.HudRenderEvent;
+import best.spectrum.client.event.InGameOverlayRenderEvent;
+import best.spectrum.client.event.ServerTimeEvent;
+import best.spectrum.client.event.Subscribe;
+import best.spectrum.client.event.WorldChangeEvent;
+import best.spectrum.client.module.Module;
+import best.spectrum.client.module.setting.DoubleSetting;
+import best.spectrum.client.module.setting.EnumMultiSelectSetting;
+import best.spectrum.client.module.setting.IntSetting;
+import best.spectrum.client.module.setting.SettingGroup;
+import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
+import best.spectrum.client.ui.clickgui.screen.ClickGuiScreen;
+import best.spectrum.client.ui.hud.HudLayout;
+import best.spectrum.client.ui.hud.HudWidget;
+import best.spectrum.client.ui.hud.LogoWidget;
+import best.spectrum.client.util.ServerTickRate;
+import best.spectrum.client.util.render.GuiCanvas;
+import best.spectrum.client.util.render.GuiViewport;
+import best.spectrum.client.util.render.PlayerRenderer;
+import com.mojang.blaze3d.platform.Window;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.DeathScreen;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.ProgressScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.achievement.StatsScreen;
+import net.minecraft.client.gui.screens.advancements.AdvancementsScreen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.gui.screens.options.OptionsScreen;
+import net.minecraft.client.gui.screens.options.OptionsSubScreen;
+import net.minecraft.client.gui.screens.social.SocialInteractionsScreen;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+public final class HUD extends Module {
+    private enum HideIn {
+        F1, F3, CHAT, INVENTORY, CONTAINERS, CLICK_GUI, PAUSE_MENU, OPTIONS, DEATH,
+        PLAYER_LIST_KEY, ADVANCEMENTS, STATISTICS, SOCIAL_INTERACTIONS, LOADING, OVERLAYS, OTHER_SCREENS;
+
+        @Override
+        public String toString() {
+            return switch (this) {
+                case F1 -> "F1 (Hide GUI)";
+                case F3 -> "F3 (Debug)";
+                case CLICK_GUI -> "ClickGUI";
+                default -> name();
+            };
+        }
+    }
+
+    private final DoubleSetting scale = DoubleSetting.builder("scale")
+            .defaultValue(100D).bounds(50D, 200D).step(1D).unit("%")
+            .description("Resize all HUD widgets in game and in the editor.")
+            .build();
+    private final IntSetting margin = IntSetting.builder("margin")
+            .defaultValue(16).bounds(0, 64).step(1)
+            .description("Space between tiled widgets and the edges of the screen.")
+            .build();
+    private final IntSetting padding = IntSetting.builder("padding")
+            .defaultValue(5).bounds(0, 64).step(1)
+            .description("Space between tiled widgets, including wrapped rows and columns.")
+            .build();
+    private final EnumMultiSelectSetting<HideIn> hideIn = EnumMultiSelectSetting.builder("hide-in", HideIn.class)
+            .defaultValue(Set.of(HideIn.F1, HideIn.F3, HideIn.PAUSE_MENU, HideIn.OPTIONS, HideIn.LOADING, HideIn.OVERLAYS, HideIn.OTHER_SCREENS))
+            .description("Hide the HUD when any selected screen or condition is active.")
+            .build();
+    private final ServerTickRate tickRate = new ServerTickRate();
+    private final PlayerRenderer player = new PlayerRenderer();
+    private final HudLayout layout;
+
+    public HUD() {
+        super("HUD", "Show the Spectrum HUD in game. Arrange widgets in HUD Editor.", true);
+        final List<HudWidget> widgets = new ArrayList<>();
+        widgets.add(HudWidget.builder("logo", "Logo").size(66, 66).draw(new LogoWidget()));
+        widgets.add(HudWidget.builder("fps", "FPS").text("FPS", () -> Integer.toString(Minecraft.getInstance().getFps())));
+        widgets.add(HudWidget.builder("tps", "TPS").text("TPS", this::tps));
+        widgets.add(HudWidget.builder("player", "Player").size(110, 144).draw((canvas, x, y, width, height) ->
+                player.draw(canvas.graphics(), x, y, x + width, y + height)));
+        widgets.add(HudWidget.builder("coordinates", "Coordinates").at(HudLayout.Region.BOTTOM_RIGHT)
+                .text("XYZ", HUD::coordinates));
+        layout = new HudLayout(widgets);
+
+        addGroup(SettingGroup.builder("appearance")
+                .add(scale)
+                .add(margin)
+                .add(padding)
+                .build());
+        addGroup(SettingGroup.builder("behavior").add(hideIn).build());
+    }
+
+    public HudLayout layout() {
+        return layout;
+    }
+
+    public GuiViewport viewport(Window window) {
+        return GuiViewport.of(window, scale.get());
+    }
+
+    public void draw(GuiCanvas canvas, boolean preview, float opacity, HudWidget dragged) {
+        layout.draw(canvas, preview, ConfigManager.getInstance().clickGuiSettings().animationsEnabled(),
+                opacity, dragged, margin.get(), padding.get());
+    }
+
+    public void draw(GuiGraphicsExtractor graphics, int guiScale) {
+        final Window window = Minecraft.getInstance().getWindow();
+        graphics.pose().pushMatrix().identity();
+        try {
+            draw(GuiCanvas.hud(graphics, viewport(window), guiScale), false, 1, null);
+        } finally {
+            graphics.pose().popMatrix();
+        }
+    }
+
+    @Subscribe
+    private void onRender(HudRenderEvent event) {
+        if (hideIn.get().contains(HideIn.F1)) {
+            render(event.graphics());
+        }
+    }
+
+    @Subscribe
+    private void onOverlayRender(InGameOverlayRenderEvent event) {
+        if (event.layer() == InGameOverlayRenderEvent.Layer.ABOVE_SCREEN && !hideIn.get().contains(HideIn.F1)) {
+            render(event.graphics());
+        }
+    }
+
+    private void render(GuiGraphicsExtractor graphics) {
+        final Minecraft client = Minecraft.getInstance();
+        if (isHidden(client)) return;
+        // Native picture-in-picture textures must be prepared by Minecraft, even when ClickGUI draws the HUD.
+        if (ClickGuiController.deferHud()) return;
+
+        draw(graphics, client.getWindow().getGuiScale());
+    }
+
+    private boolean isHidden(Minecraft client) {
+        final Set<HideIn> selected = hideIn.get();
+        // The F3 toggle is independent of debug entries pinned during normal gameplay.
+        if (selected.contains(HideIn.F3) && client.debugEntries.isOverlayVisible()) return true;
+        if (selected.contains(HideIn.PLAYER_LIST_KEY) && client.options.keyPlayerList.isDown()) return true;
+        if (selected.contains(HideIn.CLICK_GUI) && ClickGuiController.isActive()) return true;
+        if (selected.contains(HideIn.OVERLAYS) && client.gui.overlay() != null) return true;
+
+        final Screen screen = client.gui.screen();
+        if (screen == null || screen instanceof ClickGuiScreen) return false;
+        return selected.contains(switch (screen) {
+            case ChatScreen ignored -> HideIn.CHAT;
+            case InventoryScreen ignored -> HideIn.INVENTORY;
+            case CreativeModeInventoryScreen ignored -> HideIn.INVENTORY;
+            case AbstractContainerScreen<?> ignored -> HideIn.CONTAINERS;
+            case PauseScreen ignored -> HideIn.PAUSE_MENU;
+            case OptionsScreen ignored -> HideIn.OPTIONS;
+            case OptionsSubScreen ignored -> HideIn.OPTIONS;
+            case DeathScreen ignored -> HideIn.DEATH;
+            case AdvancementsScreen ignored -> HideIn.ADVANCEMENTS;
+            case StatsScreen ignored -> HideIn.STATISTICS;
+            case SocialInteractionsScreen ignored -> HideIn.SOCIAL_INTERACTIONS;
+            case LevelLoadingScreen ignored -> HideIn.LOADING;
+            case ProgressScreen ignored -> HideIn.LOADING;
+            default -> HideIn.OTHER_SCREENS;
+        });
+    }
+
+    @Subscribe
+    private void onServerTime(ServerTimeEvent event) {
+        final ClientLevel level = Minecraft.getInstance().level;
+        if (level != null) {
+            tickRate.sample(event.gameTime(), System.nanoTime(), level.tickRateManager().tickrate());
+        }
+    }
+
+    @Subscribe
+    private void onWorldChange(WorldChangeEvent event) {
+        tickRate.reset();
+    }
+
+    @Override
+    protected void onDisable() {
+        tickRate.reset();
+    }
+
+    private String tps() {
+        final ClientLevel level = Minecraft.getInstance().level;
+        if (level == null) return "20.0";
+        return level.tickRateManager().isFrozen() ? "0.0" : tickRate.display();
+    }
+
+    private static String coordinates() {
+        final LocalPlayer player = Minecraft.getInstance().player;
+        return player == null ? "128, 64, -256" : player.blockPosition().toShortString();
+    }
+}

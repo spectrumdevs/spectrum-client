@@ -10,6 +10,7 @@ package best.spectrum.client.config;
 import best.spectrum.client.module.Module;
 import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.impl.client.modules.ClickGUI;
+import best.spectrum.client.module.impl.client.modules.HUD;
 import best.spectrum.client.module.impl.client.modules.UI;
 import best.spectrum.client.module.input.Keybind;
 import best.spectrum.client.module.setting.Setting;
@@ -93,7 +94,9 @@ final class ModuleProfileCodec {
 
     private static State decodeModule(Module module, JsonElement encoded) {
         final JsonObject entry = objectOrEmpty(encoded);
-        final SettingsJsonCodec.Decoded<List<Runnable>> settings = decodeSettings(module, entry.get("settings"));
+        final SettingsJsonCodec.Decoded<List<Runnable>> settings = module instanceof HUD
+                ? new SettingsJsonCodec.Decoded<>(List.of(), false)
+                : decodeSettings(module, entry.get("settings"));
         boolean malformed = encoded != null && !encoded.isJsonObject() || settings.malformed();
         Keybind keybind = Keybind.UNBOUND;
         boolean enabled = false;
@@ -157,7 +160,9 @@ final class ModuleProfileCodec {
                 entry.addProperty("enabled", module.isEnabled());
                 entry.add("keybind", SettingsJsonCodec.encode(module.keybindSetting()));
             }
-            entry.add("settings", encodeSettings(module));
+            if (!(module instanceof HUD)) {
+                entry.add("settings", encodeSettings(module));
+            }
             if (module.isClone()) {
                 // Match by identity so unknown settings survive clone reordering and removal.
                 final CloneId id = new CloneId(module.original(), module.cloneNumber());

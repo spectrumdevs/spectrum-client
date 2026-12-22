@@ -32,6 +32,7 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 
 final class ClickGuiConfig {
+    static final String LEGACY_HUD = "hud";
     private static final String PREFERENCES = "preferences";
     private static final String BROWSING = "browsing";
     private static final String ID = "[a-z0-9]+(?:-[a-z0-9]+)*";
@@ -42,6 +43,7 @@ final class ClickGuiConfig {
     private final List<Setting<?>> settings;
     private ClickGuiState state = ClickGuiState.DEFAULT;
     private JsonObject saved;
+    private boolean hasLegacyHud;
 
     ClickGuiConfig(Path path, ClickGUI settings) {
         this.path = path;
@@ -60,36 +62,41 @@ final class ClickGuiConfig {
         this.state = Objects.requireNonNull(state);
     }
 
-    void restore() throws IOException {
-        final JsonFile file = JsonFile.readForUpdate(path);
+    void restore(JsonFile file, boolean removeLegacyHud) throws IOException {
         Document document = read(file.encoded());
         document.settings().forEach(Runnable::run);
         state = document.browsing();
 
         JsonObject snapshot = snapshot();
-        if (file.needsRepair(document.malformed())) {
-            write(file, snapshot, document.malformed());
+        hasLegacyHud = file.encoded().has(LEGACY_HUD);
+        if (file.needsRepair(document.malformed()) || removeLegacyHud && hasLegacyHud) {
+            write(file, snapshot, document.malformed(), removeLegacyHud);
         }
         saved = snapshot;
     }
 
-    void save() throws IOException {
+    void save(boolean removeLegacyHud) throws IOException {
         JsonObject snapshot = snapshot();
-        if (snapshot.equals(saved)) {
+        if (snapshot.equals(saved) && !(removeLegacyHud && hasLegacyHud)) {
             return;
         }
         final JsonFile file = JsonFile.readForUpdate(path);
-        write(file, snapshot, read(file.encoded()).malformed());
+        write(file, snapshot, read(file.encoded()).malformed(), removeLegacyHud);
         saved = snapshot;
     }
 
-    private static void write(JsonFile file, JsonObject snapshot, boolean malformed) throws IOException {
+    private void write(JsonFile file, JsonObject snapshot, boolean malformed, boolean removeLegacyHud)
+            throws IOException {
         for (String section : List.of(PREFERENCES, BROWSING)) {
             JsonObject target = file.encoded().get(section) instanceof JsonObject existing ? existing : new JsonObject();
             snapshot.getAsJsonObject(section).entrySet().forEach(entry -> target.add(entry.getKey(), entry.getValue()));
             file.encoded().add(section, target);
         }
+        if (removeLegacyHud) {
+            file.encoded().remove(LEGACY_HUD);
+        }
         file.write(malformed);
+        hasLegacyHud = file.encoded().has(LEGACY_HUD);
     }
 
     private JsonObject snapshot() {
