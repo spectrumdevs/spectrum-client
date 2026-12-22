@@ -12,6 +12,7 @@ import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.KeyboardInputEvent;
 import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.input.BindCapture;
+import best.spectrum.client.module.input.Keybind;
 import best.spectrum.client.module.input.ModuleInput;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -30,9 +31,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(KeyboardHandler.class)
 abstract class KeyboardHandlerMixin {
-    private static final int SHORTCUT_MODIFIERS = InputConstants.MOD_SHIFT | InputConstants.MOD_CONTROL
-            | InputConstants.MOD_ALT | InputConstants.MOD_SUPER;
-
     @Shadow @Final private Minecraft minecraft;
     @Shadow private long debugCrashKeyTime;
 
@@ -50,8 +48,7 @@ abstract class KeyboardHandlerMixin {
             return;
         }
         if (ModuleInput.isGameplayInput(minecraft, window)) {
-            if (action == InputConstants.PRESS && !event.repeat() && event.key() == InputConstants.KEY_PERIOD
-                    && (event.modifiers() & SHORTCUT_MODIFIERS) == 0) {
+            if (action == InputConstants.PRESS && !event.repeat() && Keybind.opensChat(event.key(), event.modifiers())) {
                 minecraft.gui.setScreen(new ChatScreen(String.valueOf(ConfigManager.getInstance().prefix()), false));
                 ci.cancel();
             } else {

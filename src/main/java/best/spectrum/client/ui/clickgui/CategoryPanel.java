@@ -19,7 +19,6 @@ import best.spectrum.client.util.render.GuiCanvas;
 import best.spectrum.client.util.render.GuiViewport;
 import best.spectrum.client.util.render.font.FontRenderer;
 import best.spectrum.client.util.render.font.FontRenderer.Weight;
-import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.util.Mth;
 import org.joml.Matrix3x2fStack;
 
@@ -687,31 +686,11 @@ final class CategoryPanel {
             if (!module.isToggleable()) {
                 return "";
             }
-            Keybind bind = module.keybind();
-            if (bind.equals(lastBind)) {
-                return bindLabel;
+            final Keybind bind = module.keybind();
+            if (!bind.equals(lastBind)) {
+                lastBind = bind;
+                bindLabel = bind.isBound() ? bind.label() : "";
             }
-            lastBind = bind;
-            if (!bind.isBound()) {
-                bindLabel = "";
-                return bindLabel;
-            }
-            StringBuilder label = new StringBuilder("[");
-            int modifiers = bind.modifiers();
-            if ((modifiers & InputConstants.MOD_CONTROL) != 0) {
-                label.append("CTRL+");
-            }
-            if ((modifiers & InputConstants.MOD_ALT) != 0) {
-                label.append("ALT+");
-            }
-            if ((modifiers & InputConstants.MOD_SHIFT) != 0) {
-                label.append("SHIFT+");
-            }
-            if ((modifiers & InputConstants.MOD_SUPER) != 0) {
-                label.append("SUPER+");
-            }
-            bindLabel = label.append(bind.key().getDisplayName().getString().toUpperCase(Locale.ROOT))
-                    .append(']').toString();
             return bindLabel;
         }
     }
