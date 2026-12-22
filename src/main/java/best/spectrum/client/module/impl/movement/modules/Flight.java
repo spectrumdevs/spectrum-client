@@ -7,8 +7,10 @@
 
 package best.spectrum.client.module.impl.movement.modules;
 
+import best.spectrum.client.event.EventPhase;
 import best.spectrum.client.event.MovementPacketSentEvent;
 import best.spectrum.client.event.PlayerAbilitiesUpdatedEvent;
+import best.spectrum.client.event.PlayerTravelEvent;
 import best.spectrum.client.event.SendMovementPacketsEvent;
 import best.spectrum.client.event.Subscribe;
 import best.spectrum.client.event.TeleportEvent;
@@ -104,9 +106,10 @@ public final class Flight extends Module {
         }
     }
 
-    public void applyAntiKick(SendMovementPacketsEvent.Pre event) {
+    @Subscribe(phase = EventPhase.LATE)
+    private void applyAntiKick(SendMovementPacketsEvent.Pre event) {
         final LocalPlayer player = event.player();
-        if (!isEnabled() || !antiKick.get() || !player.isAlive() || player.onGround() || player.isPassenger()
+        if (!antiKick.get() || !player.isAlive() || player.onGround() || player.isPassenger()
                 || player.isSpectator() || player.isInWater() || player.isInLava() || player.isFallFlying()) {
             resetAntiKick();
             return;
@@ -201,17 +204,17 @@ public final class Flight extends Module {
     }
 
     public boolean controlsCreativeFlight(LocalPlayer player) {
-        return isEnabled() && mode.get() == Mode.CREATIVE && creativePlayer == player;
+        return mode.get() == Mode.CREATIVE && creativePlayer == player;
     }
 
     public float verticalSpeed() {
         return vertical.get();
     }
 
-    public boolean moveWithVelocity(LocalPlayer player) {
-        if (!isEnabled() || mode.get() != Mode.VELOCITY || player.isPassenger()) {
-            return false;
-        }
+    @Subscribe
+    private void onPlayerTravel(PlayerTravelEvent event) {
+        final LocalPlayer player = event.player();
+        if (mode.get() != Mode.VELOCITY || player.isPassenger()) return;
 
         final Input input = player.input.keyPresses;
         double forward = (input.forward() ? 1D : 0D) - (input.backward() ? 1D : 0D);
@@ -231,7 +234,6 @@ public final class Flight extends Module {
         player.setDeltaMovement(velocity);
         player.move(MoverType.SELF, velocity);
         player.resetFallDistance();
-
-        return true;
+        event.cancel();
     }
 }
