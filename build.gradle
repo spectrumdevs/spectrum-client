@@ -42,6 +42,9 @@ dependencies {
 
     minecraft "com.mojang:minecraft:${minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${loader_version}"
+    // Minecraft supplies the rest of Netty. Keep these two modules on its version.
+    include implementation("io.netty:netty-handler-proxy:4.2.19.Final") { transitive = false }
+    include implementation("io.netty:netty-codec-socks:4.2.19.Final") { transitive = false }
     devAuthMod "me.djtheredstoner:DevAuth-fabric:${devauth_version}"
     developmentMods "com.viaversion:viafabricplus:${viafabricplus_version}"
     developmentMods "maven.modrinth:minihud:${minihud_version}"

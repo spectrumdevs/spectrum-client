@@ -10,11 +10,13 @@ package best.spectrum.client.mixin;
 import best.spectrum.client.alt.AltSessions;
 import best.spectrum.client.alt.HypixelBan;
 import best.spectrum.client.config.AltAccounts;
+import best.spectrum.client.config.ProxyManager;
 import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.MovementPacketSentEvent;
 import best.spectrum.client.util.rotation.Rotation;
 import best.spectrum.client.util.rotation.RotationManager;
 import io.netty.channel.ChannelFutureListener;
+import io.netty.channel.ChannelHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.User;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -30,6 +32,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.io.IOException;
@@ -38,6 +41,12 @@ import java.time.Instant;
 @Mixin(Connection.class)
 abstract class ConnectionMixin {
     @Unique private volatile User spectrum$hypixelUser;
+
+    @ModifyArg(method = "connect", at = @At(value = "INVOKE",
+            target = "Lio/netty/bootstrap/Bootstrap;handler(Lio/netty/channel/ChannelHandler;)Lio/netty/bootstrap/AbstractBootstrap;"))
+    private static ChannelHandler spectrum$routeConnection(ChannelHandler vanilla) {
+        return ProxyManager.getInstance().wrap(vanilla);
+    }
 
     @Inject(method = "initiateServerboundConnection", at = @At("HEAD"))
     private void spectrum$captureAccount(ServerConnectionDetails server, ProtocolInfo<?> outbound,

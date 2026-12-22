@@ -8,14 +8,17 @@
 package best.spectrum.client.mixin;
 
 import best.spectrum.client.command.CommandManager;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.components.CommandSuggestions;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import org.apache.commons.lang3.StringUtils;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -68,6 +71,17 @@ abstract class ChatScreenMixin {
                 && CommandManager.isLocal(previousValue)) {
             commandSuggestions.updateCommandInfo();
         }
+    }
+
+    @WrapWithCondition(method = {"handleChatInput", "removed"}, require = 2, at = {
+            @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/ChatComponent;addRecentChat(Ljava/lang/String;)V"),
+            @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/ChatComponent;saveAsDraft(Ljava/lang/String;)V")
+    })
+    private boolean spectrum$keepCredentialsOutOfHistory(ChatComponent chat, String message) {
+        // Vanilla normalizes submitted commands but saves interrupted drafts verbatim.
+        final String normalized = StringUtils.normalizeSpace(message);
+        final String add = "proxy add ";
+        return !CommandManager.isLocal(normalized) || !normalized.regionMatches(true, 1, add, 0, add.length());
     }
 
     @WrapOperation(method = "handleChatInput", at = @At(
