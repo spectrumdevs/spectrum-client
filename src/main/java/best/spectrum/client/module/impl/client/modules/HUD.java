@@ -15,6 +15,7 @@ import best.spectrum.client.event.ServerTimeEvent;
 import best.spectrum.client.event.Subscribe;
 import best.spectrum.client.event.WorldChangeEvent;
 import best.spectrum.client.module.Module;
+import best.spectrum.client.module.setting.BooleanSetting;
 import best.spectrum.client.module.setting.DoubleSetting;
 import best.spectrum.client.module.setting.EnumMultiSelectSetting;
 import best.spectrum.client.module.setting.IntSetting;
@@ -80,6 +81,8 @@ public final class HUD extends Module {
             .defaultValue(5).bounds(0, 64).step(1)
             .description("Space between tiled widgets, including wrapped rows and columns.")
             .build();
+    private final BooleanSetting aboveHotbar = BooleanSetting.builder("above-hotbar")
+            .defaultValue(true).description("Place bottom-center widgets above the hotbar and status bars.").build();
     private final EnumMultiSelectSetting<HideIn> hideIn = EnumMultiSelectSetting.builder("hide-in", HideIn.class)
             .defaultValue(Set.of(HideIn.F1, HideIn.F3, HideIn.PAUSE_MENU, HideIn.OPTIONS, HideIn.LOADING, HideIn.OVERLAYS, HideIn.OTHER_SCREENS))
             .description("Hide the HUD when any selected screen or condition is active.")
@@ -105,6 +108,7 @@ public final class HUD extends Module {
                 .add(scale)
                 .add(margin)
                 .add(padding)
+                .add(aboveHotbar)
                 .build());
         addGroup(SettingGroup.builder("behavior").add(hideIn).build());
     }
@@ -119,7 +123,15 @@ public final class HUD extends Module {
 
     public void draw(GuiCanvas canvas, boolean preview, float opacity, HudWidget dragged) {
         layout.draw(canvas, preview, ConfigManager.getInstance().clickGuiSettings().animationsEnabled(),
-                opacity, dragged, margin.get(), padding.get());
+                opacity, dragged, margin.get(), padding.get(), hotbarHeight(canvas));
+    }
+
+    private float hotbarHeight(GuiCanvas canvas) {
+        final Minecraft client = Minecraft.getInstance();
+        if (!aboveHotbar.get() || client.gameMode == null || client.gui.hud.isHidden()) return 0;
+        // Vanilla's selected slot reaches 23 GUI units up, the armor and air rows reach 49.
+        final int height = client.gameMode.canHurtPlayer() ? 49 : 23;
+        return height * client.getWindow().getGuiScale() * canvas.pixel();
     }
 
     public void draw(GuiGraphicsExtractor graphics, int guiScale) {

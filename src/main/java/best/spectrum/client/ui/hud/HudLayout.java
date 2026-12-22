@@ -16,23 +16,32 @@ import java.util.List;
 
 public final class HudLayout {
     public enum Region {
-        FREE(false, false),
-        TOP_LEFT(false, false),
-        TOP_RIGHT(true, false),
-        BOTTOM_LEFT(false, true),
-        BOTTOM_RIGHT(true, true);
+        FREE(0, false),
+        TOP_LEFT(0, false),
+        TOP_CENTER(1, false),
+        TOP_RIGHT(2, false),
+        BOTTOM_LEFT(0, true),
+        BOTTOM_CENTER(1, true),
+        BOTTOM_RIGHT(2, true);
 
+        public final int column;
         public final boolean right;
         public final boolean bottom;
 
-        Region(boolean right, boolean bottom) {
-            this.right = right;
+        Region(int column, boolean bottom) {
+            this.column = column;
+            this.right = column == 2;
             this.bottom = bottom;
         }
 
-        public static Region corner(boolean right, boolean bottom) {
-            if (bottom) return right ? BOTTOM_RIGHT : BOTTOM_LEFT;
-            return right ? TOP_RIGHT : TOP_LEFT;
+        boolean centered() {
+            return column == 1;
+        }
+
+        public static Region at(float relativeX, boolean bottom) {
+            if (relativeX < 1f / 3) return bottom ? BOTTOM_LEFT : TOP_LEFT;
+            if (relativeX < 2f / 3) return bottom ? BOTTOM_CENTER : TOP_CENTER;
+            return bottom ? BOTTOM_RIGHT : TOP_RIGHT;
         }
     }
 
@@ -61,17 +70,21 @@ public final class HudLayout {
         }
     }
 
-    private static final List<Region> CORNERS = List.of(Region.TOP_LEFT, Region.TOP_RIGHT,
-            Region.BOTTOM_LEFT, Region.BOTTOM_RIGHT);
+    private static final List<Region> TILED_REGIONS = List.of(Region.TOP_LEFT, Region.TOP_CENTER, Region.TOP_RIGHT,
+            Region.BOTTOM_LEFT, Region.BOTTOM_CENTER, Region.BOTTOM_RIGHT);
     private final List<HudWidget> widgets;
     private final List<HudWidget> order = new ArrayList<>();
     private final List<HudWidget> drawOrder = new ArrayList<>();
     private final List<HudWidget> rowTiles = new ArrayList<>();
+    private final List<HudWidget> stackTiles = new ArrayList<>();
     private final AnimationManager animations = new AnimationManager();
     private float canvasWidth;
     private float canvasHeight;
     private float margin;
     private float padding;
+    private float hotbarHeight;
+    private float stackLeft;
+    private float stackWidth;
 
     public HudLayout(List<HudWidget> widgets) {
         this.widgets = List.copyOf(widgets);
@@ -180,12 +193,22 @@ public final class HudLayout {
     }
 
     public void draw(GuiCanvas canvas, boolean preview, boolean animate, float opacity, HudWidget dragged,
-                     float margin, float padding) {
-        canvasWidth = canvas.width();
-        canvasHeight = canvas.height();
+                     float margin, float padding, float hotbarHeight) {
+        animations.beginFrame(animate);
+        arrange(canvas.width(), canvas.height(), preview, animate, dragged, margin, padding, hotbarHeight);
+        for (final HudWidget widget : drawOrder) {
+            widget.draw(canvas, animations, opacity, widget == dragged);
+        }
+        canvas.opacity(opacity);
+    }
+
+    void arrange(float width, float height, boolean preview, boolean animate, HudWidget dragged,
+                 float margin, float padding, float hotbarHeight) {
+        canvasWidth = width;
+        canvasHeight = height;
         this.margin = margin;
         this.padding = padding;
-        animations.beginFrame(animate);
+        this.hotbarHeight = hotbarHeight;
         drawOrder.clear();
         for (final HudWidget widget : widgets) {
             final Placement placement = widget.placement();
@@ -198,7 +221,7 @@ public final class HudLayout {
                         placement.y() * Math.max(0, canvasHeight - widget.targetHeight()));
             }
         }
-        for (final Region region : CORNERS) {
+        for (final Region region : TILED_REGIONS) {
             tile(region);
         }
         // A newly detached widget must stay above the tile that slides into its old slot.
@@ -210,21 +233,66 @@ public final class HudLayout {
         if (dragged != null) {
             drawOrder.add(dragged);
         }
-        for (final HudWidget widget : drawOrder) {
-            widget.draw(canvas, animations, opacity, widget == dragged);
-        }
-        canvas.opacity(opacity);
     }
 
     private void tile(Region region) {
         final HudWidget anchor = anchor(region);
         if (anchor == null) return;
 
-        // Work in distances from the corner. Only the final draw mirrors right and bottom edges.
+        // Only the final draw mirrors right and bottom edges.
         anchor.target(margin, margin);
         rowTiles.clear();
+        if (region.centered()) {
+            rowTiles.add(anchor);
+        }
         tile(region, anchor, Flow.ROW);
-        tile(region, anchor, Flow.COLUMN);
+        if (region.centered()) {
+            tileCenter(region, anchor);
+        } else {
+            tile(region, anchor, Flow.COLUMN);
+        }
+    }
+
+    private void tileCenter(Region region, HudWidget anchor) {
+        final float inset = region.bottom ? hotbarHeight : 0;
+        // The last tile in each wrapped row gives its full width, including gaps.
+        float line = -1;
+        float shift = 0;
+        float stackStart = margin;
+        for (int i = rowTiles.size() - 1; i >= 0; i--) {
+            final HudWidget widget = rowTiles.get(i);
+            if (widget.insetY() != line) {
+                line = widget.insetY();
+                shift = (canvasWidth - margin - widget.insetX() - widget.targetWidth()) / 2;
+            }
+            widget.target(widget.insetX() + shift, line + inset);
+            stackStart = Math.max(stackStart, widget.insetY() + widget.targetHeight() + padding);
+        }
+
+        // Wrap into equal-width stacks and center the group beneath the rows.
+        stackTiles.clear();
+        stackWidth = 0;
+        int column = 0;
+        float y = stackStart;
+        for (final HudWidget widget : order) {
+            final Placement placement = widget.placement();
+            if (widget == anchor || !widget.tiled() || placement.region() != region || placement.flow() != Flow.COLUMN) {
+                continue;
+            }
+            if (y > stackStart && y + widget.targetHeight() > canvasHeight - margin) {
+                column++;
+                y = stackStart;
+            }
+            stackWidth = Math.max(stackWidth, widget.targetWidth());
+            widget.target(column, y);
+            stackTiles.add(widget);
+            y += widget.targetHeight() + padding;
+        }
+        stackLeft = (canvasWidth - stackWidth - column * (stackWidth + padding)) / 2;
+        for (final HudWidget widget : stackTiles) {
+            final float x = stackLeft + widget.insetX() * (stackWidth + padding);
+            widget.target(x + (stackWidth - widget.targetWidth()) / 2, widget.insetY());
+        }
     }
 
     private void tile(Region region, HudWidget anchor, Flow flow) {
@@ -303,6 +371,7 @@ public final class HudLayout {
             final List<Slot> branch = widget.placement().flow() == Flow.ROW ? row : column;
             // Keep drop targets fixed while widgets animate, resize or wrap underneath the pointer.
             tile(region);
+            float stackX = stackLeft;
             for (int i = 0; i < order.size(); i++) {
                 final HudWidget other = order.get(i);
                 final Placement placement = other.placement();
@@ -314,7 +383,13 @@ public final class HudLayout {
                     row.add(new Slot(i, other.insetX(), other.insetY(), other.targetWidth(), other.targetHeight()));
                 }
                 if (other == anchor || placement.flow() == Flow.COLUMN) {
-                    column.add(new Slot(i, other.insetY(), other.insetX(), other.targetHeight(), other.targetWidth()));
+                    // A centered stack shares a single vertical line even when its tiles have different widths.
+                    if (region.centered() && other != anchor && other.insetY() <= column.getLast().offset()) {
+                        stackX += stackWidth + padding;
+                    }
+                    final float line = region.centered() ? stackX : other.insetX();
+                    final float thickness = region.centered() ? stackWidth : other.targetWidth();
+                    column.add(new Slot(i, other.insetY(), line, other.targetHeight(), thickness));
                 }
             }
             slots = branch;

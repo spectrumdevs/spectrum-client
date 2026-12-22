@@ -25,8 +25,10 @@ final class WidgetRow extends DropdownPanel.Row {
 
     WidgetRow(HudWidget widget, HudLayout layout, ClickGuiState state, Runnable reset) {
         final EnumSetting<Region> region = EnumSetting.builder("position", Region.class)
+                .description("Choose an anchor or Free. Shift-drag a tiled widget to change its anchor.")
                 .defaultValue(widget.defaultRegion()).build();
         final EnumSetting<Flow> flow = EnumSetting.builder("tile-flow", Flow.class)
+                .description("Row places widgets side by side. Column stacks them down from the top or up from the bottom.")
                 .defaultValue(Flow.COLUMN)
                 .visibleWhen(() -> region.get() != Region.FREE && layout.anchor(region.get()) != widget).build();
         final SettingGroup.Builder group = SettingGroup.builder("widget").add(region).add(flow);
