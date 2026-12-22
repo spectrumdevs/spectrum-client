@@ -10,6 +10,7 @@
         "ConnectionMixin",
         "EntityMixin",
         "FirstPersonHandsAndItemsRendererMixin",
+        "FontMixin",
         "GameRendererMixin",
         "GuiMixin",
         "GuiRendererMixin",
@@ -30,6 +31,8 @@
         "PlayerMixin",
         "SDLEventHandlerMixin",
         "SuggestionBoxInvoker",
+        "TextDisplayRendererMixin",
+        "TextFeatureRendererMixin",
         "TextInputManagerAccessor",
         "WindowMixin"
     ],

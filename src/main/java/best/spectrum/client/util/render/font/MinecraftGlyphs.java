@@ -22,7 +22,7 @@ import net.minecraft.network.chat.Style;
 
 final class MinecraftGlyphs {
     // Vanilla glyphs draw in a nine-unit line with the baseline seven units from its top.
-    private static final float LINE_HEIGHT = 9;
+    static final float LINE_HEIGHT = 9;
     private static final float BASELINE = 7;
 
     private MinecraftGlyphs() {

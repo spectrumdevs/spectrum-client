@@ -8,20 +8,27 @@
 package best.spectrum.client.util.render.font;
 
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.font.TextRenderable;
 import net.minecraft.client.gui.font.glyphs.BakedGlyph;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.renderer.BindGroupLayouts;
+import net.minecraft.client.renderer.feature.TextFeatureRenderer;
 import net.minecraft.client.renderer.pipeline.variant.GuiRenderPipelineVariant;
 import net.minecraft.client.renderer.state.WindowRenderState;
 import net.minecraft.client.renderer.state.gui.GlyphRenderState;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
+import net.minecraft.client.renderer.state.gui.GuiTextRenderState;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.Entity;
 import org.joml.Matrix3x2f;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
@@ -29,11 +36,13 @@ import org.lwjgl.system.MemoryStack;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.function.Supplier;
 
 import static org.lwjgl.util.freetype.FreeType.FT_Done_FreeType;
 import static org.lwjgl.util.freetype.FreeType.FT_Init_FreeType;
 
 public final class FontRenderer {
+    public static final Weight HUD_WEIGHT = Weight.MEDIUM;
     static final GuiPipeline PIPELINE = GuiPipeline.of(() -> RenderPipeline.builder()
             .withLocation(Identifier.fromNamespaceAndPath("spectrum", "pipeline/gui_glyph"))
             .withVertexShader("core/position_tex_color")
@@ -50,10 +59,16 @@ public final class FontRenderer {
     private static String family = SystemFonts.BUNDLED;
     private static float fontScale = 1;
     private static int revision;
+    private static MinecraftFont gameFont;
+    private static boolean gameFontEnabled;
+    private static MinecraftFont hudTextFont;
+    private static MinecraftFont scopedFont;
+    private static boolean scopedFontUsed;
 
     private final long library;
     private final EnumMap<Weight, FontFace> faces = new EnumMap<>(Weight.class);
-    private final GlyphAtlas atlas = new GlyphAtlas();
+    final GlyphAtlas atlas = new GlyphAtlas();
+    private WorldGlyphAtlas worldAtlas;
 
     private FontRenderer() {
         try (final MemoryStack stack = MemoryStack.stackPush()) {
@@ -61,6 +76,14 @@ public final class FontRenderer {
             FreeTypeFace.check(FT_Init_FreeType(pointer), "initialize");
             library = pointer.get(0);
         }
+    }
+
+    // Both weights can fall back to world glyphs. Share the page cache and its registered texture IDs.
+    WorldGlyphAtlas worldAtlas() {
+        if (worldAtlas == null) {
+            worldAtlas = new WorldGlyphAtlas(Minecraft.getInstance().getTextureManager(), atlas);
+        }
+        return worldAtlas;
     }
 
     public enum Weight {
@@ -91,6 +114,10 @@ public final class FontRenderer {
         return size * fontScale;
     }
 
+    public static int extraLineHeight(int lineHeight) {
+        return gameFontEnabled ? Math.max(0, Math.round(scaledSize(lineHeight)) - lineHeight) : 0;
+    }
+
     public static void flushGlyphs() {
         if (instance != null) {
             instance.atlas.flush();
@@ -98,18 +125,102 @@ public final class FontRenderer {
     }
 
     // Swap faces before extraction so every text run in this frame uses the same metrics and live textures.
-    public static void beginFrame(String selectedFamily, float scale) {
+    public static void beginFrame(Minecraft client, String selectedFamily, boolean everywhere, float scale,
+                                  float offsetX, float offsetY) {
+        scopedFontUsed = false;
+        final boolean wasEnabled = gameFontEnabled;
         final boolean changedFamily = !family.equals(selectedFamily);
         if (changedFamily) {
             close();
             family = selectedFamily;
         } else if (instance != null) {
             instance.atlas.beginFrame();
+            if (instance.worldAtlas != null) {
+                instance.worldAtlas.beginFrame();
+            }
         }
         if (changedFamily || scale != fontScale) {
             fontScale = scale;
             revision++;
         }
+
+        final float size = scaledSize(MinecraftGlyphs.LINE_HEIGHT);
+        final boolean rebuild = gameFont != null && !gameFont.matches(size);
+        if (rebuild || (wasEnabled && !everywhere)) {
+            closeGameFont();
+        }
+        gameFontEnabled = everywhere;
+        final boolean createGameFont = everywhere && gameFont == null;
+        if (createGameFont) {
+            gameFont = new MinecraftFont(font(), size, Weight.REGULAR);
+        }
+        if (createGameFont || everywhere != wasEnabled) {
+            client.gui.hud.getChat().rescaleChat();
+            // Text displays cache wrapping and background width until their entity data changes.
+            if (client.level != null) {
+                for (final Entity entity : client.level.entitiesForRendering()) {
+                    if (entity instanceof Display.TextDisplay display) {
+                        display.clientDisplayCache = null;
+                    }
+                }
+            }
+        }
+        if (gameFont != null) {
+            gameFont.setOffset(everywhere ? offsetX : 0, everywhere ? offsetY : 0);
+        }
+    }
+
+    public static void withHudFont(Runnable action) {
+        if (!RenderSystem.isOnRenderThread()) {
+            action.run();
+            return;
+        }
+        if (gameFont == null) {
+            gameFont = new MinecraftFont(font(), scaledSize(MinecraftGlyphs.LINE_HEIGHT), Weight.REGULAR);
+        }
+        withFont(gameFont, () -> {
+            action.run();
+            return null;
+        });
+    }
+
+    // HUD design coordinates apply the text scale through the pose, including vanilla fallback glyphs.
+    public static <T> T withHudTextFont(Supplier<T> action) {
+        if (!RenderSystem.isOnRenderThread()) return action.get();
+        if (hudTextFont == null) {
+            hudTextFont = new MinecraftFont(font(), MinecraftGlyphs.LINE_HEIGHT, HUD_WEIGHT);
+        }
+        return withFont(hudTextFont, action);
+    }
+
+    private static <T> T withFont(MinecraftFont font, Supplier<T> action) {
+        scopedFontUsed = true;
+        final MinecraftFont previous = scopedFont;
+        scopedFont = font;
+        try {
+            return action.get();
+        } finally {
+            scopedFont = previous;
+        }
+    }
+
+    public static BakedGlyph gameGlyph(int codepoint, boolean bold) {
+        final MinecraftFont active = scopedFont != null ? scopedFont : gameFontEnabled ? gameFont : null;
+        if (active == null || !RenderSystem.isOnRenderThread() || invisibleFormat(codepoint)) return null;
+        return active.glyph(codepoint, bold);
+    }
+
+    public static boolean drawOutlined(Font font, TextFeatureRenderer.GlyphRenderer target,
+                                        TextFeatureRenderer.Content.Text text) {
+        if (!gameFontEnabled || gameFont == null) return false;
+        gameFont.outlined(font, target, text);
+        return true;
+    }
+
+    public static Font.GlyphVisitor guiVisitor(Font.GlyphVisitor vanilla, GuiTextRenderState text, GuiRenderState state,
+                                               boolean physicalPixels) {
+        return !gameFontEnabled && !scopedFontUsed ? vanilla
+                : MinecraftFont.visitor(vanilla, text, state, physicalPixels);
     }
 
     public static float width(String text, float size, Weight weight) {
@@ -284,7 +395,18 @@ public final class FontRenderer {
         }
     }
 
+    private static void closeGameFont() {
+        gameFont = null;
+        if (instance != null && instance.worldAtlas != null) {
+            instance.worldAtlas.close();
+            instance.worldAtlas = null;
+        }
+    }
+
     public static void close() {
+        closeGameFont();
+        gameFontEnabled = false;
+        hudTextFont = null;
         if (instance != null) {
             instance.atlas.close();
             instance.faces.values().forEach(FontFace::close);
@@ -300,7 +422,7 @@ public final class FontRenderer {
         return instance;
     }
 
-    private FontFace face(Weight weight) {
+    FontFace face(Weight weight) {
         return faces.computeIfAbsent(weight, key -> {
             final FontFace system = SystemFonts.open(family, key);
             return system != null ? system : new FreeTypeFace(library, key.filename);
