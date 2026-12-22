@@ -20,7 +20,6 @@ import best.spectrum.client.module.setting.DoubleSetting;
 import best.spectrum.client.module.setting.EnumSetting;
 import best.spectrum.client.module.setting.SettingGroup;
 
-// TODO: Clean up and simplify this code
 public final class SpearKill extends Module {
     private static final double MAX_CHARGE_SPEED = 390D;
 

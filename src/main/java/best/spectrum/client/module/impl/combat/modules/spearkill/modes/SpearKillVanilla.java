@@ -92,29 +92,30 @@ public final class SpearKillVanilla {
                     || useTicks < weapon.delayTicks() - AIM_TICKS) {
                 return;
             }
-            Entity target = closestTarget(player);
+            final Entity target = closestTarget(player);
             if (target == null) {
                 return;
             }
-            Plan plan = SpearKillPathing.planCharge(player, target, weapon, options.speed().get());
-            charge = plan == null ? null : new Charge(player, target, plan);
-            if (charge == null) {
+            final Plan plan = SpearKillPathing.planCharge(player, target, weapon, options.speed().get());
+            if (plan == null) {
                 nextPlanTick = player.tickCount + 4;
-            } else {
-                attemptedCharge = true;
-                if (charge.isRouted()) {
-                    advanceApproach(player, event);
-                    return;
-                }
-                Vec3 initial = charge.plan.departure();
-                double distance = charge.plan.start().distanceTo(charge.plan.departure());
-                if (distance > SpearKillPathing.MAX_OFFSET) {
-                    initial = charge.plan.start().lerp(charge.plan.departure(), SpearKillPathing.MAX_OFFSET / distance);
-                    charge.stagePending = true;
-                }
-                charge.moveTo(initial);
-                event.replaceWith(positionPacket(player, initial, charge.yaw, charge.pitch));
+                return;
             }
+
+            charge = new Charge(player, target, plan);
+            attemptedCharge = true;
+            if (plan.isRouted()) {
+                advanceApproach(player, event);
+                return;
+            }
+            Vec3 initial = plan.departure();
+            final double distance = plan.start().distanceTo(plan.departure());
+            if (distance > SpearKillPathing.MAX_OFFSET) {
+                initial = plan.start().lerp(plan.departure(), SpearKillPathing.MAX_OFFSET / distance);
+                charge.stagePending = true;
+            }
+            charge.moveTo(initial);
+            event.replaceWith(positionPacket(player, initial, charge.yaw, charge.pitch));
             return;
         }
 
@@ -122,14 +123,15 @@ public final class SpearKillVanilla {
             finishCharge(player, event);
             return;
         }
-        if (charge.isRouted() && charge.nextWaypoint < charge.plan.approach().size()) {
+        final Plan plan = charge.plan;
+        if (charge.nextWaypoint < plan.approach().size()) {
             advanceApproach(player, event);
             return;
         }
         if (charge.stagePending) {
             if (!isEligible(player, charge.target) || !SpearKillPathing.canSeeTarget(player, charge.target)
-                    || !MovementPath.canMove(player, charge.plan.start(), charge.plan.departure(), player.onGround())
-                    || !MovementPath.canMove(player, charge.plan.departure(), charge.plan.impact(), player.onGround())) {
+                    || !MovementPath.canMove(player, plan.start(), plan.departure(), player.onGround())
+                    || !MovementPath.canMove(player, plan.departure(), plan.impact(), player.onGround())) {
                 finishCharge(player, event);
                 return;
             }
@@ -139,8 +141,8 @@ public final class SpearKillVanilla {
             for (int i = 0; i < 2; i++) {
                 player.connection.getConnection().send(new ServerboundMovePlayerPacket.Rot(charge.yaw, charge.pitch, player.onGround(), false), null, false);
             }
-            charge.moveTo(charge.plan.departure());
-            event.replaceWith(positionPacket(player, charge.plan.departure(), charge.yaw, charge.pitch));
+            charge.moveTo(plan.departure());
+            event.replaceWith(positionPacket(player, plan.departure(), charge.yaw, charge.pitch));
             return;
         }
         if (charge.strikeTick >= 0) {
@@ -151,12 +153,12 @@ public final class SpearKillVanilla {
             }
             return;
         }
-        if (!isEligible(player, charge.target) || (!charge.isRouted() && !SpearKillPathing.canSeeTarget(player, charge.target))) {
+        if (!isEligible(player, charge.target) || (!plan.isRouted() && !SpearKillPathing.canSeeTarget(player, charge.target))) {
             finishCharge(player, event);
             return;
         }
-        boolean aimChanged = updateAim(player, charge);
-        boolean onGround = charge.isRouted() ? MovementPath.hasGround(player, charge.plan.departure()) : player.onGround();
+        final boolean aimChanged = updateAim(player, charge);
+        final boolean onGround = plan.isRouted() ? MovementPath.hasGround(player, plan.departure()) : player.onGround();
         // The client advances its use timer before sending movement; the server may
         // still be one tick behind when it evaluates the weapon.
         // Flying dragon parts can keep changing angle through the entire damage window.
@@ -169,17 +171,19 @@ public final class SpearKillVanilla {
             return;
         }
 
-        AttackRange reach = player.getAttackRangeWith(player.getUseItem());
-        Vec3 eyes = SpearKillPathing.eyesAt(player, charge.plan.impact());
-        Vec3 movement = charge.plan.impact().subtract(charge.plan.departure());
-        float pitch = charge.pitch;
-        Vec3 look = Vec3.directionFromRotation(pitch, charge.yaw);
-        double closingSpeed = SpearKillPathing.closingSpeed(look, movement, KineticWeapon.getMotion(SpearKillPathing.targetOwner(charge.target)));
+        final AttackRange reach = player.getAttackRangeWith(player.getUseItem());
+        final Vec3 eyes = SpearKillPathing.eyesAt(player, plan.impact());
+        final Vec3 movement = plan.impact().subtract(plan.departure());
+        final float pitch = charge.pitch;
+        final Vec3 look = Vec3.directionFromRotation(pitch, charge.yaw);
+        final Vec3 targetMotion = KineticWeapon.getMotion(SpearKillPathing.targetOwner(charge.target));
+        final double closingSpeed = SpearKillPathing.closingSpeed(look, movement, targetMotion);
         if (!SpearKillPathing.canStrike(player, charge.target, eyes, look, movement, closingSpeed, reach, weapon,
                 useTicks - weapon.delayTicks(), charge.prediction)
-                || !SpearKillPathing.canTravel(player, charge.plan.departure(), charge.plan.impact(), reach.hitboxMargin(), !charge.isRouted() && player.onGround())
-                || (charge.isRouted() ? !SpearKillPathing.canFollow(player, charge.plan.impact(), charge.plan.retreat(), reach.hitboxMargin())
-                : !SpearKillPathing.canTravel(player, charge.plan.impact(), player.position(), reach.hitboxMargin(), player.onGround()))) {
+                || !MovementPath.canMove(player, plan.departure(), plan.impact(), !plan.isRouted() && player.onGround())
+                || (plan.isRouted()
+                    ? !SpearKillPathing.canFollow(player, plan.impact(), plan.retreat())
+                    : !MovementPath.canMove(player, plan.impact(), player.position(), player.onGround()))) {
             finishCharge(player, event);
             return;
         }
@@ -188,11 +192,11 @@ public final class SpearKillVanilla {
         for (int i = 0; i < 3; i++) {
             player.connection.getConnection().send(new ServerboundMovePlayerPacket.Rot(charge.yaw, pitch, onGround, false), null, false);
         }
-        charge.moveTo(charge.plan.impact());
-        if (charge.isRouted()) {
-            event.replaceWith(routePacket(player, charge.plan.impact(), charge.yaw, pitch));
+        charge.moveTo(plan.impact());
+        if (plan.isRouted()) {
+            event.replaceWith(routePacket(player, plan.impact(), charge.yaw, pitch));
         } else {
-            event.replaceWith(positionPacket(player, charge.plan.impact(), charge.yaw, pitch));
+            event.replaceWith(positionPacket(player, plan.impact(), charge.yaw, pitch));
         }
     }
 
@@ -201,9 +205,8 @@ public final class SpearKillVanilla {
             event.cancel();
             return;
         }
-        Vec3 next = charge.plan.approach().get(charge.nextWaypoint);
-        if (!isEligible(player, charge.target)
-                || !SpearKillPathing.canTravel(player, charge.lastSentPosition, next, charge.plan.hitboxMargin(), false)) {
+        final Vec3 next = charge.plan.approach().get(charge.nextWaypoint);
+        if (!isEligible(player, charge.target) || !MovementPath.canMove(player, charge.lastSentPosition, next, false)) {
             finishCharge(player, event);
             return;
         }
@@ -221,7 +224,7 @@ public final class SpearKillVanilla {
         }
         releaseTickEnd();
         charge.returning = true;
-        charge.followPlayerOnReturn = charge.isRouted() && movedAwayFromStart(player);
+        charge.followPlayerOnReturn = charge.plan.isRouted() && movedAwayFromStart(player);
         advanceReturn(player, event);
     }
 
@@ -230,8 +233,8 @@ public final class SpearKillVanilla {
     }
 
     private boolean canUseDirectReturn(LocalPlayer player) {
-        return !charge.isRouted() && SpearKillPathing.canTravel(player, charge.lastSentPosition, player.position(),
-                charge.plan.hitboxMargin(), player.onGround());
+        return !charge.plan.isRouted()
+                && MovementPath.canMove(player, charge.lastSentPosition, player.position(), player.onGround());
     }
 
     private void advanceReturn(LocalPlayer player, SendMovementPacketsEvent.Pre event) {
@@ -247,7 +250,7 @@ public final class SpearKillVanilla {
             charge.nextReturnWaypoint = 0;
             charge.returnDetourAttempted = false;
         } else if (charge.returnPath == null) {
-            if (!charge.isRouted()) {
+            if (!charge.plan.isRouted()) {
                 charge.returnPath = SpearKillPathing.descentWaypoints(player, charge.lastSentPosition, List.of(charge.plan.start()), charge.fallDistance);
             } else if (charge.strikeTick >= 0) {
                 charge.returnPath = charge.plan.retreat();
@@ -258,16 +261,17 @@ public final class SpearKillVanilla {
             }
         }
         Vec3 next = charge.returnPath.isEmpty() ? null : charge.returnPath.get(charge.nextReturnWaypoint);
-        if (next == null || !SpearKillPathing.canTravel(player, charge.lastSentPosition, next, charge.plan.hitboxMargin(), false)) {
+        if (next == null || !MovementPath.canMove(player, charge.lastSentPosition, next, false)) {
             if (charge.returnDetourAttempted) {
                 stopAtLastPosition(player);
                 return;
             }
             charge.returnDetourAttempted = true;
-            List<Vec3> detour = SpearKillPathing.findDetour(player, charge.lastSentPosition, destination, charge.plan.hitboxMargin());
+            final List<Vec3> detour = SpearKillPathing.findDetour(player, charge.lastSentPosition, destination);
             charge.returnPath = SpearKillPathing.descentWaypoints(player, charge.lastSentPosition, detour, charge.fallDistance);
             charge.nextReturnWaypoint = 0;
-            if (charge.returnPath.isEmpty() || !SpearKillPathing.canFollow(player, charge.lastSentPosition, charge.returnPath, charge.plan.hitboxMargin())) {
+            if (charge.returnPath.isEmpty()
+                    || !SpearKillPathing.canFollow(player, charge.lastSentPosition, charge.returnPath)) {
                 stopAtLastPosition(player);
                 return;
             }
@@ -332,7 +336,7 @@ public final class SpearKillVanilla {
                 && event.source().getEntity() == charge.player && event.source().is(DamageTypes.SPEAR)) {
             if (!options.returnToStart().get()) {
                 charge.player.setPos(charge.plan.impact());
-                if (charge.isRouted()) {
+                if (charge.plan.isRouted()) {
                     charge.player.setOnGround(MovementPath.hasGround(charge.player, charge.plan.impact()));
                 }
                 stop();
@@ -494,10 +498,6 @@ public final class SpearKillVanilla {
         private void moveTo(Vec3 position) {
             fallDistance = SpearKillPathing.nextFallDistance(fallDistance, lastSentPosition, position);
             lastSentPosition = position;
-        }
-
-        private boolean isRouted() {
-            return plan.isRouted();
         }
     }
 }

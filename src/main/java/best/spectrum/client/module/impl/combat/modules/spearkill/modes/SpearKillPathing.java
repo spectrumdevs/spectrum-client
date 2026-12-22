@@ -82,7 +82,7 @@ final class SpearKillPathing {
 
         AttackRange reach = player.getAttackRangeWith(player.getUseItem());
         float maxReach = reach.effectiveMaxRange(player);
-        float margin = reach.hitboxMargin();
+        final float margin = reach.hitboxMargin();
         double maxStep = speed / 20D;
         double standoff = (reach.effectiveMinRange(player) + maxReach) * 0.5D;
         if (flyingDragon) {
@@ -120,12 +120,12 @@ final class SpearKillPathing {
                     Vec3 departureEyes = eyesAt(player, departure);
                     if (intersectsTarget(target, targetBox, departureEyes, departureEyes.add(look.scale(maxReach)),
                             margin, Vec3.ZERO)
-                            || !canTravel(player, departure, impact, margin, false)) {
+                            || !MovementPath.canMove(player, departure, impact, false)) {
                         continue;
                     }
                     StrikeLane lane = new StrikeLane(departure, impact, yaw, pitch, score, routeLength);
                     List<Vec3> approach = splitLeg(start, departure);
-                    Plan candidate = routedPlan(player, lane, approach, margin);
+                    final Plan candidate = routedPlan(player, lane, approach);
                     if (candidate == null) {
                         detours.add(lane);
                         detours.sort(StrikeLane.BEST_FIRST);
@@ -151,10 +151,10 @@ final class SpearKillPathing {
                 continue;
             }
             List<Vec3> approach = splitLeg(start, lane.departure());
-            if (!canFollow(player, start, approach, margin)) {
-                approach = findDetour(player, start, lane.departure(), margin);
+            if (!canFollow(player, start, approach)) {
+                approach = findDetour(player, start, lane.departure());
             }
-            Plan candidate = routedPlan(player, lane, approach, margin);
+            final Plan candidate = routedPlan(player, lane, approach);
             if (candidate != null) {
                 double actualLength = routeLength(start, approach) + (flyingDragon ? 0D : routeLength(lane.impact(), candidate.retreat));
                 if (best == null || lane.score() > bestScore + SCORE_EPSILON || actualLength < bestRouteLength) {
@@ -167,9 +167,9 @@ final class SpearKillPathing {
         return best;
     }
 
-    private static Plan routedPlan(LocalPlayer player, StrikeLane lane, List<Vec3> approach, float margin) {
-        Vec3 start = player.position();
-        if (approach.isEmpty() || approach.size() > MAX_APPROACH_WAYPOINTS || !canFollow(player, start, approach, margin)) {
+    private static Plan routedPlan(LocalPlayer player, StrikeLane lane, List<Vec3> approach) {
+        final Vec3 start = player.position();
+        if (approach.isEmpty() || approach.size() > MAX_APPROACH_WAYPOINTS || !canFollow(player, start, approach)) {
             return null;
         }
         double fallDistance = fallDistanceAfter(start, approach, player.fallDistance);
@@ -179,15 +179,15 @@ final class SpearKillPathing {
             return null;
         }
         List<Vec3> retreat = descentWaypoints(player, lane.impact(), List.of(start), fallDistance);
-        if (retreat.isEmpty() || !canFollow(player, lane.impact(), retreat, margin)) {
-            List<Vec3> reversedRoute = new ArrayList<>(approach.reversed());
+        if (retreat.isEmpty() || !canFollow(player, lane.impact(), retreat)) {
+            final List<Vec3> reversedRoute = new ArrayList<>(approach.reversed());
             reversedRoute.add(start);
             retreat = descentWaypoints(player, lane.impact(), reversedRoute, fallDistance);
-            if (retreat.isEmpty() || !canFollow(player, lane.impact(), retreat, margin)) {
+            if (retreat.isEmpty() || !canFollow(player, lane.impact(), retreat)) {
                 return null;
             }
         }
-        return new Plan(start, lane.departure(), lane.impact(), lane.yaw(), lane.pitch(), approach, retreat, margin);
+        return new Plan(start, lane.departure(), lane.impact(), lane.yaw(), lane.pitch(), approach, retreat);
     }
 
     private static double routeLength(Vec3 from, List<Vec3> waypoints) {
@@ -253,7 +253,7 @@ final class SpearKillPathing {
         return to.y > from.y ? 0D : fallDistance + from.y - to.y;
     }
 
-    static List<Vec3> findDetour(LocalPlayer player, Vec3 from, Vec3 to, float margin) {
+    static List<Vec3> findDetour(LocalPlayer player, Vec3 from, Vec3 to) {
         double maxLength = from.distanceTo(to) + DETOUR_ALLOWANCE;
         PriorityQueue<RouteNode> frontier = new PriorityQueue<>(Comparator
                 .comparingDouble((RouteNode node) -> node.distance() + node.position().distanceTo(to))
@@ -270,13 +270,13 @@ final class SpearKillPathing {
             expanded++;
             Vec3 position = current.position();
             if (position.distanceToSqr(to) <= ROUTE_MOVE_LIMIT * ROUTE_MOVE_LIMIT
-                    && canTravel(player, position, to, margin, false)) {
+                    && MovementPath.canMove(player, position, to, false)) {
                 List<Vec3> path = new ArrayList<>();
                 path.add(to);
                 for (RouteNode node = current; node.previous() != null; node = node.previous()) {
                     path.add(node.position());
                 }
-                return shortenRoute(player, from, path.reversed(), margin);
+                return shortenRoute(player, from, path.reversed());
             }
             double nextDistance = current.distance() + ROUTE_STEP;
             for (Direction direction : Direction.values()) {
@@ -287,7 +287,7 @@ final class SpearKillPathing {
                 }
                 Vec3 next = from.add(cell.getX() * ROUTE_STEP, cell.getY() * ROUTE_STEP, cell.getZ() * ROUTE_STEP);
                 if (nextDistance + next.distanceTo(to) > maxLength
-                        || !canTravel(player, position, next, margin, false)) {
+                        || !MovementPath.canMove(player, position, next, false)) {
                     continue;
                 }
                 RouteNode candidate = new RouteNode(cell, next, nextDistance, current);
@@ -298,14 +298,14 @@ final class SpearKillPathing {
         return List.of();
     }
 
-    private static List<Vec3> shortenRoute(LocalPlayer player, Vec3 from, List<Vec3> path, float margin) {
+    private static List<Vec3> shortenRoute(LocalPlayer player, Vec3 from, List<Vec3> path) {
         List<Vec3> result = new ArrayList<>();
         for (int first = 0; first < path.size(); ) {
             int farthest = first;
             for (int candidate = first + 1; candidate < path.size(); candidate++) {
                 Vec3 waypoint = path.get(candidate);
                 if (from.distanceToSqr(waypoint) > ROUTE_MOVE_LIMIT * ROUTE_MOVE_LIMIT
-                        || !canTravel(player, from, waypoint, margin, false)) {
+                        || !MovementPath.canMove(player, from, waypoint, false)) {
                     continue;
                 }
                 farthest = candidate;
@@ -320,18 +320,14 @@ final class SpearKillPathing {
     private record RouteNode(BlockPos cell, Vec3 position, double distance, RouteNode previous) {
     }
 
-    static boolean canFollow(LocalPlayer player, Vec3 from, List<Vec3> waypoints, float margin) {
-        for (Vec3 waypoint : waypoints) {
-            if (!canTravel(player, from, waypoint, margin, false)) {
+    static boolean canFollow(LocalPlayer player, Vec3 from, List<Vec3> waypoints) {
+        for (final Vec3 waypoint : waypoints) {
+            if (!MovementPath.canMove(player, from, waypoint, false)) {
                 return false;
             }
             from = waypoint;
         }
         return true;
-    }
-
-    static boolean canTravel(LocalPlayer player, Vec3 from, Vec3 to, float margin, boolean requireGround) {
-        return MovementPath.canMove(player, from, to, requireGround);
     }
 
     private static Plan planFlatCharge(LocalPlayer player, Entity target, KineticWeapon weapon, double speed) {
@@ -346,7 +342,7 @@ final class SpearKillPathing {
 
         AttackRange reach = player.getAttackRangeWith(player.getUseItem());
         float maxReach = reach.effectiveMaxRange(player);
-        float hitboxMargin = reach.hitboxMargin();
+        final float hitboxMargin = reach.hitboxMargin();
         double standoff = (reach.effectiveMinRange(player) + maxReach) * 0.5D;
         double desiredOffset = Math.clamp(targetOffset.horizontalDistance() - standoff, -MAX_OFFSET, MAX_OFFSET);
         float yaw = (float) Math.toDegrees(Math.atan2(-direction.x, direction.z));
@@ -384,7 +380,7 @@ final class SpearKillPathing {
                     continue;
                 }
 
-                best = new Plan(start, departure, impact, yaw, pitch, List.of(), List.of(), hitboxMargin);
+                best = new Plan(start, departure, impact, yaw, pitch, List.of(), List.of());
                 bestClosingSpeed = closingSpeed;
                 break;
             }
@@ -401,7 +397,7 @@ final class SpearKillPathing {
 
         Vec3 from = eyes.add(look.scale(reach.effectiveMinRange(player)));
         Vec3 to = eyes.add(look.scale(reach.effectiveMaxRange(player) + Math.max(0D, advance)));
-        float margin = reach.hitboxMargin();
+        final float margin = reach.hitboxMargin();
         AABB hitbox = targetBox(target).move(prediction).inflate(margin);
         if (!intersectsTarget(target, hitbox, from, to, margin, prediction)) {
             return false;
@@ -469,7 +465,7 @@ final class SpearKillPathing {
     }
 
     record Plan(Vec3 start, Vec3 departure, Vec3 impact, float yaw, float pitch,
-                List<Vec3> approach, List<Vec3> retreat, float hitboxMargin) {
+                List<Vec3> approach, List<Vec3> retreat) {
         boolean isRouted() {
             return !approach.isEmpty();
         }
