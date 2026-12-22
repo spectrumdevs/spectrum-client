@@ -50,7 +50,7 @@ final class CategoryPanel extends DropdownPanel {
 
     @Override
     float defaultTop(GuiViewport view) {
-        return view.snap(MARGIN);
+        return PanelSwitcher.bounds(view).bottom() + view.snap(MARGIN);
     }
 
     static final class ModuleRow extends Row {

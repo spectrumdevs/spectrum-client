@@ -29,6 +29,7 @@ import best.spectrum.client.ui.component.SettingControl.ImeBounds;
 import best.spectrum.client.ui.component.TextBuffer;
 import best.spectrum.client.util.ChatFormatter;
 import best.spectrum.client.util.animation.AnimationManager;
+import best.spectrum.client.util.animation.AnimationManager.Motion;
 import best.spectrum.client.util.render.GuiCanvas;
 import best.spectrum.client.util.render.GuiViewport;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -78,10 +79,12 @@ public final class ClickGuiOverlay {
     private final SearchBar search = new SearchBar();
     private final SettingControl.Context context = new ControlContext();
     private final HUD hud;
+    private final HudEditor editor;
     private final CategoryPanel clonePanel;
     private final ActionButton cloneButton = new ActionButton("Clone Module", this::openClonePicker);
     private List<Module> clones;
 
+    private boolean editingHud;
     private int shiftOpener = -1;
     private GuiViewport viewport;
     private double scalePercent;
@@ -115,6 +118,8 @@ public final class ClickGuiOverlay {
         config = ConfigManager.getInstance();
         final ClickGuiState state = config.clickGuiState();
         hud = modules.find(HUD.class).orElseThrow();
+        editor = new HudEditor(hud, state);
+        editor.panel.collectOwners(controlOwners);
         for (ModuleCategory category : modules.categories()) {
             final CategoryPanel panel = new CategoryPanel(category, modules.modules(category), state, this::removeClone);
             panels.put(category, panel);
@@ -136,6 +141,7 @@ public final class ClickGuiOverlay {
 
     public void opened() {
         active = true;
+        editingHud = false;
         shiftOpener = -1;
         modifiers = 0;
         animations.clear();
@@ -178,12 +184,27 @@ public final class ClickGuiOverlay {
         removeHiddenFocus();
         mouseX = (float) pointerX;
         mouseY = (float) pointerY;
-        if (drawHud) {
+        final float progress = animations.animate(PanelSwitcher.class, editingHud, Motion.REVEAL);
+
+        // The editor draws the live HUD during the crossfade. Keep both HUD paths below the panels.
+        if (progress > 0) {
+            paint.graphics().nextStratum();
+            editor.draw(paint, context, mouseX, mouseY, alpha * progress, drawHud, focusVisible ? keyboardFocus : null);
+        } else if (drawHud) {
             hud.draw(paint.graphics(), 1);
             paint.graphics().nextStratum();
         }
-        paint.opacity(alpha);
+        if (progress < 1) {
+            paint.opacity(alpha * (1 - progress));
+            drawPanels(paint);
+        }
+        if (editingHud && editor.previewing()) return;
 
+        paint.opacity(alpha);
+        PanelSwitcher.draw(paint, progress, mouseX, mouseY);
+    }
+
+    private void drawPanels(GuiCanvas paint) {
         boolean overSearch = searchOpen && search.bounds().contains(mouseX, mouseY);
         boolean overTrack = horizontalTrack != null && horizontalTrack.contains(mouseX, mouseY);
         CategoryPanel target = overSearch || overTrack || !active ? null : panelAt(mouseX, mouseY);
@@ -214,6 +235,12 @@ public final class ClickGuiOverlay {
         this.modifiers = modifiers;
         pointerButton = button;
         updatePointer(x, y);
+        if (button == MOUSE_BUTTON_LEFT && (!editingHud || !editor.previewing())
+                && PanelSwitcher.bounds(viewport).contains(mouseX, mouseY)) {
+            switchPanel(mouseX >= viewport.width() / 2);
+            return;
+        }
+        if (editor.isDragging()) return;
         if (focus != null && focus.capturesMousePress(button)) {
             SettingControl owner = focus;
             if (dispatch(owner, () -> owner.mousePressed(context, mouseX, mouseY, button, modifiers))) {
@@ -239,7 +266,7 @@ public final class ClickGuiOverlay {
             clicked = target.control();
         }
         focusVisible = false;
-        if (opener && !editorOwnsOpener && !searchOpen && !target.resetsPanel(button)
+        if (opener && !editorOwnsOpener && (editingHud || !searchOpen) && !target.resetsPanel(button)
                 && !target.resetsSetting(button)) {
             ClickGuiController.close();
             return;
@@ -263,6 +290,9 @@ public final class ClickGuiOverlay {
         DropdownPanel panel = target.panel();
         if (panel == null) {
             keyboardFocus = null;
+            if (editingHud) {
+                editor.mousePressed(mouseX, mouseY, button);
+            }
             return;
         }
         RowLayout row = target.row();
@@ -318,11 +348,14 @@ public final class ClickGuiOverlay {
             removeHiddenFocus();
         } else if (button == MOUSE_BUTTON_LEFT) {
             keyboardFocus = null;
-            panelDrag = new PanelDrag(panel, mouseX + horizontalScroll - panel.left, mouseY - panel.top);
+            panelDrag = new PanelDrag(panel, mouseX + (editingHud ? 0 : horizontalScroll) - panel.left, mouseY - panel.top);
         }
     }
 
     private void pressRow(DropdownPanel panel, Row row, int button) {
+        if (row instanceof WidgetRow widgetRow) {
+            editor.select(widgetRow);
+        }
         if (button == MOUSE_BUTTON_RIGHT && panel.canRevealSettings(row)) {
             keyboardFocus = row;
             row.expanded = !row.expanded;
@@ -346,6 +379,12 @@ public final class ClickGuiOverlay {
     public void mouseReleased(double x, double y, int button, int modifiers) {
         this.modifiers = modifiers;
         updatePointer(x, y);
+        if (editor.isDragging()) {
+            if (button == MOUSE_BUTTON_LEFT) {
+                editor.mouseReleased(mouseX, mouseY);
+            }
+            return;
+        }
         if (capture != null && captureButton == button) {
             SettingControl owner = capture;
             dispatch(owner, () -> owner.mouseReleased(context, mouseX, mouseY, button, modifiers));
@@ -371,12 +410,15 @@ public final class ClickGuiOverlay {
 
     public void mouseMoved(double x, double y) {
         updatePointer(x, y);
-        if (capture != null) {
+        if (editor.isDragging()) {
+            editor.updateDrag(mouseX, mouseY, modifiers);
+        } else if (capture != null) {
             SettingControl owner = capture;
             dispatch(owner, () -> owner.mouseDragged(context, mouseX, mouseY, captureButton, modifiers));
         } else if (panelDrag != null) {
-            panelDrag.panel().dragTo(viewport, boardWidth, boardHeight,
-                    mouseX + horizontalScroll - panelDrag.offsetX(), mouseY - panelDrag.offsetY());
+            panelDrag.panel().dragTo(viewport, editingHud ? viewport.width() : boardWidth,
+                    editingHud ? viewport.height() : boardHeight,
+                    mouseX + (editingHud ? 0 : horizontalScroll) - panelDrag.offsetX(), mouseY - panelDrag.offsetY());
         } else if (scrollDrag != null) {
             moveScrollbar();
         }
@@ -384,7 +426,7 @@ public final class ClickGuiOverlay {
 
     public void mouseScrolled(double x, double y, double horizontal, double vertical) {
         updatePointer(x, y);
-        if (capture != null || panelDrag != null || scrollDrag != null) {
+        if (editor.isDragging() || capture != null || panelDrag != null || scrollDrag != null) {
             return;
         }
         Target target = targetAt(mouseX, mouseY);
@@ -423,11 +465,27 @@ public final class ClickGuiOverlay {
             return;
         }
 
+        if (key == KEY_TAB && event.hasControlDown()) {
+            if (!event.repeat()) {
+                switchPanel(!editingHud);
+            }
+            return;
+        }
+        if (editor.isDragging() && (key == KEY_LSHIFT || key == KEY_RSHIFT)) {
+            editor.updateDrag(mouseX, mouseY, modifiers);
+            return;
+        }
         // Right Shift is the default opener. Wait for release so it also works in a chord.
         if (opener && (key == KEY_LSHIFT || key == KEY_RSHIFT) && !ownsOpener()
-                && !searchOpen) {
-            if (panelDrag == null && scrollDrag == null && pressedTarget == null) {
+                && (editingHud || !searchOpen)) {
+            if (!editor.isDragging() && panelDrag == null && scrollDrag == null && pressedTarget == null) {
                 shiftOpener = key;
+            }
+            return;
+        }
+        if (editor.isDragging()) {
+            if (key == KEY_ESCAPE) {
+                editor.cancelDrag();
             }
             return;
         }
@@ -447,14 +505,14 @@ public final class ClickGuiOverlay {
         if (key == KEY_ESCAPE) {
             if (capture != null || panelDrag != null || scrollDrag != null || pressedTarget != null) {
                 cancelPointer();
-            } else if (searchOpen) {
+            } else if (!editingHud && searchOpen) {
                 clearSearch();
             } else {
                 ClickGuiController.close();
             }
             return;
         }
-        if (opener && !event.repeat() && !searchOpen && !ownsOpener()
+        if (opener && !event.repeat() && (editingHud || !searchOpen) && !ownsOpener()
                 && panelDrag == null && scrollDrag == null && pressedTarget == null) {
             ClickGuiController.close();
             return;
@@ -463,11 +521,16 @@ public final class ClickGuiOverlay {
             moveKeyboardFocus(event.hasShiftDown());
         } else if (focus == null && keyboardFocus != null) {
             invokeKeyboardFocus(event);
+        } else if (editingHud && focus == null) {
+            editor.keyPressed(event);
         }
     }
 
     public void keyReleased(KeyEvent event) {
         modifiers = event.modifiers();
+        if (editor.isDragging() && (event.key() == KEY_LSHIFT || event.key() == KEY_RSHIFT)) {
+            editor.updateDrag(mouseX, mouseY, modifiers);
+        }
         if (event.key() == shiftOpener) {
             shiftOpener = -1;
             ClickGuiController.close();
@@ -494,7 +557,7 @@ public final class ClickGuiOverlay {
                 return;
             }
         }
-        if (ownsOpener() || panelDrag != null || text.isBlank()) {
+        if (editingHud || ownsOpener() || panelDrag != null || text.isBlank()) {
             return;
         }
         final boolean newSearch = !searchOpen;
@@ -520,10 +583,23 @@ public final class ClickGuiOverlay {
                 return;
             }
         }
-        if (!text.isEmpty() && !ownsOpener() && panelDrag == null) {
+        if (!editingHud && !text.isEmpty() && !ownsOpener() && panelDrag == null) {
             openSearch();
             search.preedit(context, text, caret, selection);
             composing = true;
+        }
+    }
+
+    private void switchPanel(boolean edit) {
+        if (editingHud == edit) return;
+        context.focus(null);
+        cancelPointer();
+        keyboardFocus = null;
+        focusVisible = false;
+        editingHud = edit;
+        layout(currentViewport());
+        if (!editingHud && searchOpen) {
+            context.focus(search);
         }
     }
 
@@ -571,10 +647,15 @@ public final class ClickGuiOverlay {
     }
 
     private DropdownPanel panelOf(Row row) {
-        return panels.get(((ModuleRow) row).module.category());
+        return row instanceof ModuleRow module ? panels.get(module.module.category()) : editor.panel;
     }
 
     private void toggle(Row row) {
+        if (row instanceof WidgetRow widget) {
+            editor.toggle(widget.widget);
+            return;
+        }
+
         final Module module = ((ModuleRow) row).module;
         try {
             modules.toggle(module);
@@ -632,7 +713,7 @@ public final class ClickGuiOverlay {
 
     private void moveKeyboardFocus(boolean backward) {
         List<FocusTarget> targets = new ArrayList<>();
-        for (DropdownPanel panel : panels.values()) {
+        for (DropdownPanel panel : editingHud ? List.of(editor.panel) : panels.values()) {
             targets.add(new FocusTarget(panel, panel, panel.header().y()));
             if (!panel.folded) {
                 for (RowLayout row : panel.rowLayouts()) {
@@ -662,7 +743,7 @@ public final class ClickGuiOverlay {
                 }
             }
         }
-        if (searchOpen) {
+        if (!editingHud && searchOpen) {
             targets.add(new FocusTarget(null, search, 0));
             targets.add(new FocusTarget(null, CLEAR_SEARCH, 0));
         }
@@ -755,6 +836,11 @@ public final class ClickGuiOverlay {
     }
 
     private void layout(GuiViewport view) {
+        if (editingHud) {
+            viewport = view;
+            editor.layout(view, context);
+            return;
+        }
         CategoryPanel client = panels.get(ModuleCategory.CLIENT);
         double nextScalePercent = config.clickGuiSettings().scalePercent();
         boolean rescaled = viewport != null && nextScalePercent != scalePercent;
@@ -835,6 +921,7 @@ public final class ClickGuiOverlay {
     }
 
     private void scrollHorizontally(float amount) {
+        if (editingHud) return;
         horizontalScroll = clampHorizontal(horizontalScroll + amount);
     }
 
@@ -850,14 +937,16 @@ public final class ClickGuiOverlay {
     }
 
     private Target targetAt(float x, float y) {
-        if (searchOpen && search.bounds().contains(x, y)) {
+        if (!editingHud && searchOpen && search.bounds().contains(x, y)) {
             return new Target(null, null, null, search.clear().contains(x, y) ? null : search,
                     false, true, false, false);
         }
-        if (horizontalTrack != null && horizontalTrack.contains(x, y)) {
+        if (!editingHud && horizontalTrack != null && horizontalTrack.contains(x, y)) {
             return new Target(null, null, null, null, false, false, true, false);
         }
-        final DropdownPanel panel = panelAt(x, y);
+        final DropdownPanel panel = editingHud
+                ? !editor.previewing() && editor.panel.bounds().contains(x, y) ? editor.panel : null
+                : panelAt(x, y);
         if (panel == null) {
             return new Target(null, null, null, null, false, false, false, false);
         }
@@ -913,7 +1002,7 @@ public final class ClickGuiOverlay {
 
     private boolean eligible(SettingControl control) {
         if (control == clonePanel.footer) {
-            return !clonePanel.folded;
+            return !editingHud && !clonePanel.folded;
         }
         if (control == search) {
             return searchOpen;
@@ -925,6 +1014,7 @@ public final class ClickGuiOverlay {
     }
 
     private void cancelPointer() {
+        editor.cancelDrag();
         if (capture != null) {
             SettingControl old = capture;
             capture = null;
@@ -946,8 +1036,10 @@ public final class ClickGuiOverlay {
                     needle.isEmpty() ? panel.scroll : panel.unfilteredScroll));
             panel.snapshot(expandedModules, foldedGroups, expandedEditors, choices);
         }
+        editor.panel.snapshot(expandedModules, foldedGroups, expandedEditors, choices);
         return new ClickGuiState(placements, stack.stream().map(panel -> panel.category).toList(),
-                expandedModules, foldedGroups, expandedEditors, choices, horizontalScroll, searchOpen, search.query());
+                expandedModules, foldedGroups, expandedEditors, choices, horizontalScroll, searchOpen, search.query(),
+                editor.panel.placement());
     }
 
     private boolean dispatch(SettingControl control, BooleanSupplier action) {
@@ -1020,7 +1112,9 @@ public final class ClickGuiOverlay {
         @Override
         public void commit() {
             final Row row = controlOwners.get(dispatched);
-            if (row instanceof ModuleRow moduleRow) {
+            if (row instanceof WidgetRow widget) {
+                editor.commit(widget, dispatched.setting());
+            } else if (row instanceof ModuleRow moduleRow) {
                 final Module owner = moduleRow.module;
                 if (owner == config.clickGuiSettings()) {
                     layout(currentViewport());

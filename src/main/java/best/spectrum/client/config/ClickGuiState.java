@@ -25,10 +25,11 @@ public record ClickGuiState(
         Map<String, ChoiceList> choices,
         double horizontalScroll,
         boolean searchOpen,
-        String query
+        String query,
+        Panel widgetsPanel
 ) {
     public static final ClickGuiState DEFAULT = new ClickGuiState(Map.of(), List.of(ModuleCategory.values()),
-            Set.of(), Set.of(), Set.of(), Map.of(), 0, false, "");
+            Set.of(), Set.of(), Set.of(), Map.of(), 0, false, "", Panel.DEFAULT);
     static final double MAX_COORDINATE = 1_000_000;
 
     public ClickGuiState {
@@ -42,6 +43,7 @@ public record ClickGuiState(
         choices = Map.copyOf(choices);
         horizontalScroll = requireScroll(horizontalScroll);
         Objects.requireNonNull(query);
+        Objects.requireNonNull(widgetsPanel);
     }
 
     public static String editorId(String rowId, Setting<?> setting) {

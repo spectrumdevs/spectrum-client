@@ -70,6 +70,7 @@ class DropdownPanel {
     private Rect thumb;
     private ControlLayout footerLayout;
     private List<RowLayout> rowLayouts = List.of();
+    private Row opening;
 
     DropdownPanel(String title, ClickGuiState.Panel saved, List<? extends Row> rows) {
         this.title = title;
@@ -114,7 +115,7 @@ class DropdownPanel {
         frame = Math.max(view.pixel(), view.snap(1));
         final float x = position == null ? defaultLeft(view, width) : (float) position.x();
         final float y = position == null ? defaultTop(view) : (float) position.y();
-        final float firstRow = 0;
+        final float firstRow = PanelSwitcher.bounds(view).bottom() + view.snap(MARGIN);
         left = Math.clamp(view.snap(x), 0, Math.max(0, boardWidth - width));
         top = Math.clamp(view.snap(y), firstRow,
                 Math.max(firstRow, boardHeight - view.snap(HEADER_HEIGHT) - 4 * frame));
@@ -158,6 +159,13 @@ class DropdownPanel {
 
         // Retain a blank tail when folding content while scrolled. Moving up releases it.
         normalMaximumScroll = Math.max(0, view.snap(contentHeight - available));
+        if (opening != null) {
+            final float previousScroll = scroll;
+            revealSettings(view, available);
+            if (scroll != previousScroll) {
+                layoutContents(view, header.width() - scrollWidth);
+            }
+        }
         maximumScroll = Math.max(normalMaximumScroll, scroll);
         float listHeight = view.snap((scroll == 0 ? Math.min(contentHeight, available) : available) * openProgress);
         list = new Rect(header.x(), header.bottom(), header.width() - scrollWidth, listHeight);
@@ -321,6 +329,31 @@ class DropdownPanel {
         return row.groups.stream().anyMatch(Group::isVisible);
     }
 
+    void openSettings(Row row) {
+        folded = false;
+        row.expanded = true;
+        row.groups.forEach(group -> group.folded = false);
+        opening = row;
+    }
+
+    private void revealSettings(GuiViewport view, float available) {
+        final Row target = opening;
+        opening = null;
+        if (folded || !target.expanded) return;
+        for (final RowLayout item : rowLayouts) {
+            if (item.row() != target) continue;
+            // Follow the expanding controls, keeping the name visible even in a short panel.
+            final float top = item.face().y() - header.bottom();
+            final float overflow = item.settings().bottom() - header.bottom() - available;
+            scrollBy(view, Math.min(top, Math.max(0, overflow)));
+            if (target.reveal < 1 || item.groups().stream().map(GroupLayout::group)
+                    .anyMatch(group -> !group.folded && group.reveal < 1)) {
+                opening = target;
+            }
+            break;
+        }
+    }
+
     void scrollBy(GuiViewport view, float amount) {
         scroll = Math.clamp(view.snap(scroll + amount), 0, Math.max(scroll, normalMaximumScroll));
     }
@@ -345,6 +378,10 @@ class DropdownPanel {
     void revealFooter(GuiViewport view) {
         final Rect box = footerLayout.bounds();
         reveal(view, Math.min(box.bottom(), box.y() + Math.max(0, list.height() - view.snap(10))));
+    }
+
+    ClickGuiState.Panel placement() {
+        return new ClickGuiState.Panel(position, folded, scroll, unfilteredScroll);
     }
 
     void snapshot(Set<String> modules, Set<String> foldedGroups, Set<String> editors,

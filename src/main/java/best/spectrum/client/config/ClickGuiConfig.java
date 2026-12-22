@@ -35,6 +35,7 @@ final class ClickGuiConfig {
     static final String LEGACY_HUD = "hud";
     private static final String PREFERENCES = "preferences";
     private static final String BROWSING = "browsing";
+    private static final String WIDGETS_PANEL = "widgets-panel";
     private static final String ID = "[a-z0-9]+(?:-[a-z0-9]+)*";
     private static final Pattern MODULE_ID = Pattern.compile(ID);
     private static final Pattern NESTED_ID = Pattern.compile(ID + "/" + ID);
@@ -130,12 +131,7 @@ final class ClickGuiConfig {
         for (ModuleCategory category : ModuleCategory.values()) {
             ClickGuiState.Panel panel = state.panels().get(category);
             if (panel != null) {
-                final JsonObject entry = new JsonObject();
-                entry.add("position", encodePosition(panel.position()));
-                entry.addProperty("folded", panel.folded());
-                entry.addProperty("scroll", panel.scroll());
-                entry.addProperty("unfiltered-scroll", panel.unfilteredScroll());
-                panels.add(categoryId(category), entry);
+                panels.add(categoryId(category), encodePanel(panel));
             }
         }
         encoded.add("panels", panels);
@@ -157,6 +153,16 @@ final class ClickGuiConfig {
         encoded.addProperty("horizontal-scroll", state.horizontalScroll());
         encoded.addProperty("search-open", state.searchOpen());
         encoded.addProperty("query", state.query());
+        encoded.add(WIDGETS_PANEL, encodePanel(state.widgetsPanel()));
+        return encoded;
+    }
+
+    private static JsonObject encodePanel(ClickGuiState.Panel panel) {
+        final JsonObject encoded = new JsonObject();
+        encoded.add("position", encodePosition(panel.position()));
+        encoded.addProperty("folded", panel.folded());
+        encoded.addProperty("scroll", panel.scroll());
+        encoded.addProperty("unfiltered-scroll", panel.unfilteredScroll());
         return encoded;
     }
 
@@ -207,9 +213,7 @@ final class ClickGuiConfig {
                     malformed = true;
                     continue;
                 }
-                panels.put(category, new ClickGuiState.Panel(position(panel.get("position")),
-                        bool(panel.get("folded")), scroll(panel.get("scroll")),
-                        scroll(panel.get("unfiltered-scroll"))));
+                panels.put(category, panel(panel));
             }
 
             final HashMap<String, ClickGuiState.ChoiceList> choices = new HashMap<>();
@@ -227,7 +231,12 @@ final class ClickGuiConfig {
                     readIds(data.get("folded-groups"), value -> id(value, NESTED_ID)),
                     readIds(data.get("expanded-editors"), value -> id(value, NESTED_ID)),
                     choices, scroll(data.get("horizontal-scroll")), bool(data.get("search-open")),
-                    text(data.get("query")));
+                    text(data.get("query")), panel(object(data.get(WIDGETS_PANEL))));
+        }
+
+        private ClickGuiState.Panel panel(JsonObject data) {
+            return new ClickGuiState.Panel(position(data.get("position")), bool(data.get("folded")),
+                    scroll(data.get("scroll")), scroll(data.get("unfiltered-scroll")));
         }
 
         private ClickGuiState.Position position(JsonElement value) {
