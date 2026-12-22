@@ -10,6 +10,7 @@ package best.spectrum.client.mixin;
 import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.HudRenderEvent;
 import best.spectrum.client.event.InGameOverlayRenderEvent;
+import best.spectrum.client.event.InGameOverlayRenderEvent.Layer;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -79,14 +80,23 @@ abstract class GuiMixin {
             target = "Lnet/minecraft/client/gui/Hud;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
             shift = At.Shift.AFTER
     ))
+    private void spectrum$renderWorldOverlays(DeltaTracker deltaTracker, boolean renderLevel, boolean gameLoadFinished,
+                                              CallbackInfo callback, @Local GuiGraphicsExtractor graphics) {
+        if (screen() instanceof LevelLoadingScreen) return;
+        EventManager.getInstance().post(new InGameOverlayRenderEvent(graphics, deltaTracker, Layer.BEHIND_SCREEN));
+    }
+
+    // MaLiLib extracts its info lines at TAIL with the default injection order (1000).
+    @Inject(method = "extractRenderState", at = @At("RETURN"), order = 1100)
     private void spectrum$renderHud(DeltaTracker deltaTracker, boolean renderLevel, boolean gameLoadFinished,
                                     CallbackInfo callback, @Local GuiGraphicsExtractor graphics) {
-        if (screen() instanceof LevelLoadingScreen) return;
+        if (minecraft.level == null || minecraft.player == null) return;
 
+        // Screens can blur or cover every earlier layer, including the vanilla HUD.
+        graphics.nextStratum();
         final EventManager events = EventManager.getInstance();
-        final boolean isHudVisible = !hud.isHidden();
-        events.post(new InGameOverlayRenderEvent(graphics, deltaTracker));
-        if (isHudVisible) {
+        events.post(new InGameOverlayRenderEvent(graphics, deltaTracker, Layer.ABOVE_SCREEN));
+        if (!hud.isHidden()) {
             events.post(new HudRenderEvent(graphics, deltaTracker));
         }
     }

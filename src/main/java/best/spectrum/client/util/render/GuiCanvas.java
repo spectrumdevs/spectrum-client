@@ -42,15 +42,26 @@ public final class GuiCanvas {
     private final GuiViewport viewport;
     private final TextureSetup backdropTexture;
     private final ScreenRectangle framebuffer;
+    private final float unitsPerPixel;
     private float opacity = 1;
 
     GuiCanvas(GuiGraphicsExtractor graphics, GuiViewport viewport, TextureSetup backdropTexture) {
+        this(graphics, viewport, backdropTexture, 1);
+    }
+
+    public static GuiCanvas hud(GuiGraphicsExtractor graphics, GuiViewport viewport, int guiScale) {
+        return new GuiCanvas(graphics, viewport, TextureSetup.noTexture(), 1f / guiScale);
+    }
+
+    private GuiCanvas(GuiGraphicsExtractor graphics, GuiViewport viewport, TextureSetup backdropTexture,
+                      float unitsPerPixel) {
         this.graphics = graphics;
         this.viewport = viewport;
+        this.unitsPerPixel = unitsPerPixel;
         this.backdropTexture = backdropTexture;
         framebuffer = new ScreenRectangle(0, 0, graphics.guiWidth(), graphics.guiHeight());
-        shapes = new Renderer2d(graphics, 1);
-        graphics.pose().scale(viewport.pixelScale());
+        shapes = new Renderer2d(graphics, unitsPerPixel);
+        graphics.pose().scale(viewport.pixelScale() * unitsPerPixel);
     }
 
     public GuiGraphicsExtractor graphics() {
@@ -73,6 +84,11 @@ public final class GuiCanvas {
         return viewport.pixel();
     }
 
+    float localPixel() {
+        final Matrix3x2fc pose = graphics.pose();
+        return unitsPerPixel / (float) Math.hypot(pose.m00(), pose.m01());
+    }
+
     public float snap(float coordinate) {
         return viewport.snap(coordinate);
     }
@@ -83,6 +99,10 @@ public final class GuiCanvas {
 
     public void rect(float x, float y, float width, float height, int color) {
         gradient(x, y, width, height, color, color, color, color);
+    }
+
+    public void roundedRect(float x, float y, float width, float height, float radius, int corners, int color) {
+        shapes.roundedQuad(x, y, width, height, radius, corners, faded(color));
     }
 
     public void outline(float x, float y, float width, float height, float radius, float stroke, int color) {
@@ -164,7 +184,7 @@ public final class GuiCanvas {
         FontRenderer.draw(graphics, text, x, baselineY, size, weight, faded(color), letterSpacing);
     }
 
-    private int faded(int color) {
+    public int faded(int color) {
         return color & 0x00FFFFFF | Math.round((color >>> 24) * opacity) << 24;
     }
 

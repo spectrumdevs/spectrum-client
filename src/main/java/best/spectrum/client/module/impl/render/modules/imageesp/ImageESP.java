@@ -60,6 +60,7 @@ public final class ImageESP extends Module {
 
     @Subscribe
     private void onOverlayRender(InGameOverlayRenderEvent event) {
+        if (event.layer() != InGameOverlayRenderEvent.Layer.BEHIND_SCREEN) return;
         final Minecraft client = Minecraft.getInstance();
         if (renderer == null || client.level == null || client.player == null) return;
 

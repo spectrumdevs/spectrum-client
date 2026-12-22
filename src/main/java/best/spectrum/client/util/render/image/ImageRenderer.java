@@ -51,10 +51,6 @@ public final class ImageRenderer implements AutoCloseable {
     private int uploadedFrame = -1;
     private String failure;
 
-    /**
-     * Clears a previous source immediately, waits for input edits to settle, and advances GIF playback.
-     * Returns whether the current source has a frame ready to draw.
-     */
     public boolean update(String source) {
         if (closed) {
             throw new IllegalStateException("Image renderer is closed");
@@ -103,7 +99,6 @@ public final class ImageRenderer implements AutoCloseable {
         return false;
     }
 
-    /** Submits the current frame to the GUI. Draws only when an image is ready. */
     public void draw(GuiGraphicsExtractor graphics, ScreenRectangle bounds) {
         if (view == null || bounds.width() <= 0 || bounds.height() <= 0) return;
 
@@ -119,7 +114,6 @@ public final class ImageRenderer implements AutoCloseable {
         return image == null ? 0 : image.height();
     }
 
-    /** Returns and clears the last failure so the caller can decide where to display it. */
     public String takeFailure() {
         final String message = failure;
         failure = null;

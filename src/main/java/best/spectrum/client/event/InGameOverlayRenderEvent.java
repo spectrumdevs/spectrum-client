@@ -10,6 +10,9 @@ package best.spectrum.client.event;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-/** Fires for in-game overlays, including when F1 hides the HUD. */
-public record InGameOverlayRenderEvent(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
+/** Ignores F1. Choose one layer to draw behind or in front of Minecraft screens. */
+public record InGameOverlayRenderEvent(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, Layer layer) {
+    public enum Layer {
+        BEHIND_SCREEN, ABOVE_SCREEN
+    }
 }
