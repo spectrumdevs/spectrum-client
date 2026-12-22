@@ -16,6 +16,7 @@ import best.spectrum.client.event.WorldChangeEvent;
 import best.spectrum.client.module.Module;
 import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.setting.BooleanSetting;
+import best.spectrum.client.module.setting.DoubleSetting;
 import best.spectrum.client.module.setting.EnumMultiSelectSetting;
 import best.spectrum.client.module.setting.EnumSetting;
 import best.spectrum.client.module.setting.IntSetting;
@@ -63,6 +64,10 @@ public final class AutoMLG extends Module {
             .description("Only catch damaging falls predicted to reach this many blocks")
             .defaultValue(4).bounds(4, 50).step(1).unit(" blocks")
             .build();
+    private final DoubleSetting range = DoubleSetting.builder("range")
+            .description("Maximum distance from your eyes to the placement point")
+            .defaultValue(4.6D).bounds(1D, 6D).step(0.1D).precision(1).unit(" blocks")
+            .build();
     private final BooleanSetting pickup = BooleanSetting.builder("pickup")
             .description("Collect the water or powder snow after landing")
             .defaultValue(true)
@@ -87,7 +92,7 @@ public final class AutoMLG extends Module {
 
     public AutoMLG() {
         super("AutoMLG", "Catch damaging falls with water, powder snow or a ladder");
-        addSettings(types, minimumFallHeight, pickup, rotation, swap, swapBack);
+        addSettings(types, minimumFallHeight, range, pickup, rotation, swap, swapBack);
     }
 
     public static boolean isCatching() {
@@ -133,7 +138,7 @@ public final class AutoMLG extends Module {
                 || player.isInPowderSnow || player.onClimbable() || player.hasEffect(MobEffects.SLOW_FALLING)
                 || player.hasEffect(MobEffects.LEVITATION)) return null;
 
-        return Clutch.find(player, types.get(), minimumFallHeight.get(), rotation.get() == Aim.NONE);
+        return Clutch.find(player, types.get(), minimumFallHeight.get(), range.get(), rotation.get() == Aim.NONE);
     }
 
     private static boolean canUse(Minecraft minecraft, LocalPlayer player) {
@@ -155,13 +160,8 @@ public final class AutoMLG extends Module {
         final RotationManager rotations = RotationManager.getInstance();
         if (plan == null || plan == placed || !hasAim(rotations) || !canUse(minecraft, player)) return;
 
-        final Rotation aim = rotations.resolved();
-        if (!tryUse(minecraft, plan, aim)) return;
+        if (!tryUse(minecraft, plan, rotations.resolved())) return;
 
-        final Clutch ladder = plan.ladderAfterSupport(player);
-        if (ladder != null && tryUse(minecraft, ladder, aim)) {
-            plan = ladder;
-        }
         if (plan.item() == Items.BUCKET) {
             placed = null;
         } else if (plan.present(player)) {
@@ -172,7 +172,8 @@ public final class AutoMLG extends Module {
 
     private boolean tryUse(Minecraft minecraft, Clutch action, @Nullable Rotation aim) {
         final LocalPlayer player = minecraft.player;
-        if (!action.inReach(player) || !action.clearApproach(player)) return false;
+        final double reach = action.item() == Items.BUCKET ? player.blockInteractionRange() : range.get();
+        if (!action.inReach(player.getEyePosition(), reach) || !action.clearApproach(player)) return false;
 
         final Inventory inventory = player.getInventory();
         final ItemStack stack = inventory.getItem(action.slot());
@@ -204,11 +205,16 @@ public final class AutoMLG extends Module {
 
     private boolean interact(Minecraft minecraft, Clutch action, InteractionHand hand, ItemStack stack) {
         final LocalPlayer player = minecraft.player;
-        final boolean collecting = stack.is(Items.BUCKET);
-        final HitResult ray = collecting ? player.pick(player.blockInteractionRange(), 1F, true)
-                : player.raycastHitResult(1F, player);
+        final HitResult ray;
+        if (stack.getItem() instanceof BlockItem) {
+            ray = LocalPlayer.pick(player, range.get(), player.entityInteractionRange(), 1F);
+        } else {
+            ray = stack.is(Items.BUCKET) ? player.pick(player.blockInteractionRange(), 1F, true)
+                    : player.raycastHitResult(1F, player);
+        }
+        // Match the vanilla server's one-block allowance to the clicked block's bounding box.
         if (!(ray instanceof BlockHitResult hit) || !action.matches(hit)
-                || !player.isWithinBlockInteractionRange(hit.getBlockPos(), 0)
+                || !player.isWithinBlockInteractionRange(hit.getBlockPos(), 1)
                 || !minecraft.level.getWorldBorder().isWithinBounds(hit.getBlockPos())) return false;
 
         final SwingAnimation swing = stack.getInteractAnimation();

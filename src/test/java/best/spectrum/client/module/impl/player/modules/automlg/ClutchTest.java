@@ -7,6 +7,7 @@
 
 package best.spectrum.client.module.impl.player.modules.automlg;
 
+import best.spectrum.client.module.setting.DoubleSetting;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -61,6 +62,23 @@ class ClutchTest {
         assertEquals(BlockPos.ZERO.above(), Clutch.landing(grass, feet, Vec3.ZERO, 4));
         assertEquals(BlockPos.ZERO.above(), Clutch.landing(litter, feet, Vec3.ZERO, 4));
         assertNull(Clutch.landing(flower, feet, Vec3.ZERO, 4));
+    }
+
+    @Test
+    void placementRangeUsesTheHitPointAndCanExceedSurvivalReach() {
+        final DoubleSetting range = (DoubleSetting) new AutoMLG().groups().stream()
+                .flatMap(group -> group.settings().stream())
+                .filter(setting -> setting.id().equals("range")).findFirst().orElseThrow();
+        final BlockPos cell = BlockPos.ZERO.above();
+        final Clutch support = new Clutch(cell, cell.north(), new Vec3(0.5, 1, -0.04), Direction.UP, Items.STONE, 1);
+        final Vec3 eye = new Vec3(0.5, 5.493, 0.588);
+        assertEquals(4.6D, range.get());
+        assertTrue(support.inReach(eye, range.get()));
+        range.set(4.5D);
+        assertFalse(support.inReach(eye, range.get()));
+        range.set(6D);
+        assertTrue(support.inReach(eye.add(0, 1.4, 0), range.get()));
+        assertFalse(support.inReach(eye.add(0, 1.5, 0), range.get()));
     }
 
     @Test

@@ -4,6 +4,7 @@ accessible class net/minecraft/client/gui/GuiGraphicsExtractor$ScissorStack
 accessible field net/minecraft/client/gui/GuiGraphicsExtractor scissorStack Lnet/minecraft/client/gui/GuiGraphicsExtractor$ScissorStack;
 accessible field net/minecraft/client/gui/GuiGraphicsExtractor guiRenderState Lnet/minecraft/client/renderer/state/gui/GuiRenderState;
 accessible method net/minecraft/client/gui/Font getGlyphSource (Lnet/minecraft/network/chat/FontDescription;)Lnet/minecraft/client/gui/GlyphSource;
+accessible method net/minecraft/client/player/LocalPlayer pick (Lnet/minecraft/world/entity/Entity;DDF)Lnet/minecraft/world/phys/HitResult;
 accessible field net/minecraft/world/entity/Display$TextDisplay clientDisplayCache Lnet/minecraft/world/entity/Display$TextDisplay$CachedInfo;
 accessible field net/minecraft/world/entity/LivingEntity noJumpDelay I
 accessible class net/minecraft/client/renderer/feature/TextFeatureRenderer$GlyphRenderer

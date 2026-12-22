@@ -44,7 +44,8 @@ import java.util.Set;
 record Clutch(BlockPos landing, BlockPos target, Vec3 point, @Nullable Direction face, Item item, int slot) {
     private static final int LOOKAHEAD_TICKS = 10;
 
-    static @Nullable Clutch find(LocalPlayer player, Set<Type> types, int minimumFallHeight, boolean manual) {
+    static @Nullable Clutch find(LocalPlayer player, Set<Type> types, int minimumFallHeight,
+                                 double range, boolean manual) {
         if (types.isEmpty()) return null;
 
         final Vec3 velocity = player.getDeltaMovement();
@@ -59,12 +60,13 @@ record Clutch(BlockPos landing, BlockPos target, Vec3 point, @Nullable Direction
 
         if (types.contains(Type.WATER)
                 && !player.level().environmentAttributes().getValue(EnvironmentAttributes.WATER_EVAPORATES, cell)) {
-            final Clutch water = bucket(player, cell, Items.WATER_BUCKET, manual);
+            final double waterRange = Math.min(range, player.blockInteractionRange());
+            final Clutch water = bucket(player, cell, Items.WATER_BUCKET, waterRange, manual);
             if (water != null) return water;
         }
         // A fast fall can skip below the powder snow collision surface between ticks.
         if (types.contains(Type.POWDER_SNOW) && player.getY() >= cell.getY() + 0.9) {
-            final Clutch snow = bucket(player, cell, Items.POWDER_SNOW_BUCKET, manual);
+            final Clutch snow = bucket(player, cell, Items.POWDER_SNOW_BUCKET, range, manual);
             if (snow != null) return snow;
         }
         if (!types.contains(Type.LADDER)) return null;
@@ -80,22 +82,23 @@ record Clutch(BlockPos landing, BlockPos target, Vec3 point, @Nullable Direction
             for (final Direction side : Direction.Plane.HORIZONTAL) {
                 final BlockPos wall = pos.relative(side);
                 if (!player.level().getBlockState(wall).isFaceSturdy(player.level(), wall, side.getOpposite())) continue;
-                final Clutch found = against(player, pos, pos, side, Items.LADDER, ladder, manual);
+                final Clutch found = against(player, pos, pos, side, Items.LADDER, ladder, range, manual);
                 if (found == null) continue;
                 if (found.clearApproach(player)) return found;
                 approach = found;
             }
         }
 
+        // A new support needs another airborne tick to target its side with the ladder.
+        if (player.getY() + velocity.y <= cell.getY()) return approach;
         final int support = slot(player, null);
         if (support < 0) return approach;
         final Item block = player.getInventory().getItem(support).getItem();
         for (final Direction side : Direction.Plane.HORIZONTAL) {
             final BlockPos wall = cell.relative(side);
             if (!player.level().getBlockState(wall).canBeReplaced()) continue;
-            final Clutch backing = against(player, cell, wall, Direction.DOWN, block, support, manual);
-            if (backing == null || !backing.clearApproach(player)) continue;
-            if (!backing.landsThisTick(player) || backing.inReach(player)) return backing;
+            final Clutch backing = against(player, cell, wall, Direction.DOWN, block, support, range, manual);
+            if (backing != null && backing.clearApproach(player)) return backing;
         }
         return approach;
     }
@@ -148,21 +151,21 @@ record Clutch(BlockPos landing, BlockPos target, Vec3 point, @Nullable Direction
         }, true);
     }
 
-    private static @Nullable Clutch bucket(LocalPlayer player, BlockPos cell, Item item, boolean manual) {
+    private static @Nullable Clutch bucket(LocalPlayer player, BlockPos cell, Item item, double range, boolean manual) {
         final int slot = slot(player, item);
         if (slot < 0) return null;
 
-        final Clutch floor = against(player, cell, cell, Direction.DOWN, item, slot, manual);
-        if (floor != null && floor.inReach(player)) return floor;
+        final Clutch floor = against(player, cell, cell, Direction.DOWN, item, slot, range, manual);
+        if (floor != null && floor.inReach(player.getEyePosition(), range)) return floor;
         for (final Direction side : Direction.Plane.HORIZONTAL) {
-            final Clutch wall = against(player, cell, cell, side, item, slot, manual);
+            final Clutch wall = against(player, cell, cell, side, item, slot, range, manual);
             if (wall != null) return wall;
         }
         return floor;
     }
 
     private static @Nullable Clutch against(LocalPlayer player, BlockPos landing, BlockPos target, Direction side,
-                                           Item item, int slot, boolean manual) {
+                                           Item item, int slot, double range, boolean manual) {
         final BlockPos anchor = target.relative(side);
         final BlockState state = player.level().getBlockState(anchor);
         if (!player.level().getWorldBorder().isWithinBounds(target)
@@ -177,13 +180,13 @@ record Clutch(BlockPos landing, BlockPos target, Vec3 point, @Nullable Direction
         final double z = Math.clamp(eye.z, center.z - 0.46, center.z + 0.46);
         final Vec3 end;
         if (manual) {
-            end = eye.add(player.getLookAngle().scale(player.blockInteractionRange()));
+            end = eye.add(player.getLookAngle().scale(range));
         } else if (side == Direction.DOWN) {
             // Aim just inside the nearest edge to reach a backing block as early as possible.
             final double top = anchor.getY() + state.getShape(player.level(), anchor).max(Direction.Axis.Y);
             if (!Double.isFinite(top)) return null;
             final Vec3 floor = new Vec3(x, top - 0.001, z);
-            end = landing.equals(target) ? floor : supportAim(player, landing, target, floor);
+            end = landing.equals(target) ? floor : supportAim(player, landing, target, floor, range);
         } else {
             // Look perpendicular to the wall so steering along it doesn't drift into the ladder.
             final Vec3 edge = center.relative(side, 0.501);
@@ -202,10 +205,10 @@ record Clutch(BlockPos landing, BlockPos target, Vec3 point, @Nullable Direction
         return action.matches(hit) ? action : null;
     }
 
-    private static Vec3 supportAim(LocalPlayer player, BlockPos landing, BlockPos support, Vec3 floor) {
+    private static Vec3 supportAim(LocalPlayer player, BlockPos landing, BlockPos support, Vec3 floor, double range) {
         final Vec3 eye = player.getEyePosition();
         final double height;
-        if (eye.distanceTo(floor) > player.blockInteractionRange() && !player.level().getBlockState(support).isAir()) {
+        if (eye.distanceTo(floor) > range && !player.level().getBlockState(support).isAir()) {
             // The side of a replaceable plant can be in reach a tick before the floor.
             height = 0.975;
         } else {
@@ -222,22 +225,8 @@ record Clutch(BlockPos landing, BlockPos target, Vec3 point, @Nullable Direction
         return eye.lerp(edge, (eye.y - floor.y) / (eye.y - edge.y));
     }
 
-    boolean inReach(LocalPlayer player) {
-        return player.getEyePosition().distanceTo(point) <= player.blockInteractionRange();
-    }
-
-    private boolean landsThisTick(LocalPlayer player) {
-        return player.getY() + player.getDeltaMovement().y <= landing.getY();
-    }
-
-    @Nullable Clutch ladderAfterSupport(LocalPlayer player) {
-        final Direction facing = ladderFacing();
-        if (facing == null || item == Items.LADDER || !landsThisTick(player)
-                || !player.level().getBlockState(target).isFaceSturdy(player.level(), target, facing)) return null;
-
-        // On the last airborne tick the same ray now hits the side of the newly placed support.
-        final int ladder = slot(player, Items.LADDER);
-        return ladder < 0 ? null : new Clutch(landing, landing, point, facing, Items.LADDER, ladder);
+    boolean inReach(Vec3 eye, double range) {
+        return eye.closerThan(point, range);
     }
 
     private @Nullable Direction ladderFacing() {
