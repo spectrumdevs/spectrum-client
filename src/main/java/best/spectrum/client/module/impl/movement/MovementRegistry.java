@@ -10,11 +10,13 @@ package best.spectrum.client.module.impl.movement;
 import best.spectrum.client.module.ModuleCategory;
 import best.spectrum.client.module.ModuleRegistry;
 import best.spectrum.client.module.impl.movement.modules.Flight;
+import best.spectrum.client.module.impl.movement.modules.NoJumpDelay;
 
 public final class MovementRegistry extends ModuleRegistry {
     public MovementRegistry() {
         super(ModuleCategory.MOVEMENT);
 
         register(Flight::new);
+        register(NoJumpDelay::new);
     }
 }
