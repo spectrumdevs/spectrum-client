@@ -1,0 +1,17 @@
+{
+    "required": false,
+    "package": "best.spectrum.client.mixin.xaero",
+    "plugin": "best.spectrum.client.compat.HudMixinPlugin",
+    "compatibilityLevel": "JAVA_25",
+    "client": [
+        "HudRendererMixin",
+        "MinimapSessionMixin",
+        "MinimapRendererMixin",
+        "MinimapOverlayInvoker",
+        "MinimapFrameInvoker",
+        "MinimapPipRendererMixin"
+    ],
+    "injectors": {
+        "defaultRequire": 1
+    }
+}

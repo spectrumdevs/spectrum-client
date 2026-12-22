@@ -8,11 +8,16 @@
 package best.spectrum.client.compat;
 
 import best.spectrum.client.compat.minihud.MiniHudWidget;
+import best.spectrum.client.compat.xaero.MapPreview;
+import best.spectrum.client.compat.xaero.XaeroWidget;
 import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.FrameStartEvent;
 import best.spectrum.client.event.Subscribe;
+import best.spectrum.client.ui.hud.HudLayout.Region;
 import best.spectrum.client.ui.hud.HudWidget;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,9 +34,21 @@ public final class HudIntegrations {
             WIDGETS.put("minihud", HudWidget.builder("minihud", "MiniHUD")
                     .disabledByDefault().draw(new MiniHudWidget()));
         }
+        if (supported("xaerominimap", "xaero.hud.render.HudRenderer", "xaero.hud.minimap.module.MinimapSession",
+                "xaero.hud.minimap.module.MinimapRenderer", "xaero.hud.minimap.render.MinimapPipRenderer",
+                "xaero.common.minimap.render.MinimapRenderer", "xaero.common.minimap.render.MinimapRendererHelper")) {
+            WIDGETS.put("xaero", HudWidget.builder("xaero", "Xaero")
+                    .at(Region.TOP_RIGHT).disabledByDefault().draw(new XaeroWidget()));
+        }
         if (!WIDGETS.isEmpty()) {
             widgets.addAll(WIDGETS.values());
             EventManager.getInstance().register(new HudIntegrations());
+        }
+    }
+
+    public static void addPreviews(List<PictureInPictureRenderer<?>> renderers) {
+        if (WIDGETS.containsKey("xaero")) {
+            renderers.add(new MapPreview());
         }
     }
 
@@ -63,6 +80,13 @@ public final class HudIntegrations {
     private void beginFrame(FrameStartEvent event) {
         for (final HudWidget widget : WIDGETS.values()) {
             widget.content().beginFrame();
+        }
+    }
+
+    public static void extract(GuiGraphicsExtractor graphics) {
+        final HudWidget xaero = WIDGETS.get("xaero");
+        if (xaero != null && xaero.placement().visible()) {
+            ((XaeroWidget) xaero.content()).extract(graphics, xaero.placement());
         }
     }
 }

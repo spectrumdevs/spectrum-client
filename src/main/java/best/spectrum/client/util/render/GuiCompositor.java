@@ -7,6 +7,7 @@
 
 package best.spectrum.client.util.render;
 
+import best.spectrum.client.compat.HudIntegrations;
 import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -90,6 +91,7 @@ public final class GuiCompositor implements AutoCloseable {
             final List<PictureInPictureRenderer<?>> renderers = new ArrayList<>();
             renderers.add(new GuiEntityRenderer(Minecraft.getInstance().getEntityRenderDispatcher()));
             renderers.add(new GuiSkinRenderer());
+            HudIntegrations.addPreviews(renderers);
             return renderers;
         }
     }

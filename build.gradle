@@ -20,6 +20,9 @@ repositories {
     }
 }
 
+// The minimap bundles its matching XaeroLib. Expose that nested jar only to javac.
+def xaero = configurations.detachedConfiguration(dependencies.create("maven.modrinth:xaeros-minimap:${xaeros_minimap_version}"))
+
 configurations {
     devAuthMod {
         canBeConsumed = false
@@ -43,10 +46,15 @@ dependencies {
     developmentMods "com.viaversion:viafabricplus:${viafabricplus_version}"
     developmentMods "maven.modrinth:minihud:${minihud_version}"
     developmentMods "maven.modrinth:malilib:${malilib_version}"
+    developmentMods "maven.modrinth:xaeros-minimap:${xaeros_minimap_version}"
     developmentMods "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
     compileOnly "com.viaversion:viafabricplus-api:${viafabricplus_version}"
     compileOnly "maven.modrinth:minihud:${minihud_version}"
     compileOnly "maven.modrinth:malilib:${malilib_version}"
+    compileOnly files(xaero)
+    compileOnly files(provider {
+        zipTree(xaero.singleFile).matching { include 'META-INF/jars/xaerolib-*.jar' }.singleFile
+    })
 }
 
 test {

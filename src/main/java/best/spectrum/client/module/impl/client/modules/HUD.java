@@ -150,6 +150,7 @@ public final class HUD extends Module {
         final Minecraft client = Minecraft.getInstance();
         if (isHidden(client)) return;
         // Native picture-in-picture textures must be prepared by Minecraft, even when ClickGUI draws the HUD.
+        HudIntegrations.extract(graphics);
         if (ClickGuiController.deferHud()) return;
 
         draw(graphics, client.getWindow().getGuiScale());
