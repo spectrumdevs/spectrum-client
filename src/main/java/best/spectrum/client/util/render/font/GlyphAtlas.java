@@ -10,15 +10,15 @@ package best.spectrum.client.util.render.font;
 import best.spectrum.client.SpectrumClient;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.render.TextureSetup;
 import org.lwjgl.system.MemoryUtil;
-import org.lwjgl.util.freetype.FT_Bitmap;
-import org.lwjgl.util.freetype.FT_GlyphSlot;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -26,28 +26,55 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.lwjgl.util.freetype.FreeType.FT_PIXEL_MODE_GRAY;
-
 final class GlyphAtlas implements AutoCloseable {
     private static final int PAGE_SIZE = 1024;
     private static final int STANDARD_PAGE_LIMIT = 4;
     private static final int LARGE_PAGE_LIMIT = 2;
-    private static final int LARGE_GLYPH_THRESHOLD = 128;
+    private static final int LARGE_EM_PIXELS = 256;
 
     private final Map<Key, Glyph> glyphs = new HashMap<>();
     private final List<Page> standardPages = new ArrayList<>();
     private final List<Page> largePages = new ArrayList<>();
+    private final List<Shelf> pending = new ArrayList<>();
+    private final int[] filteredSizes = new int[513];
     private ByteBuffer uploadBuffer;
     private int maxTextureSize;
     private long frame;
 
     void beginFrame() {
+        // A cancelled GUI pass can leave writes pending when its pages become eligible for reuse.
+        flush();
         frame++;
     }
 
-    Glyph get(FreeTypeFace face, FreeTypeFace.Metrics metrics, int emX, int emY, int shiftX, int shiftY) {
-        Key key = new Key(face, metrics.index(), emX, emY, shiftX, shiftY);
-        Glyph cached = glyphs.get(key);
+    int filteredSize(float pixels) {
+        final int target = Math.clamp(Math.round(pixels * 1.35f), 4, filteredSizes.length - 1);
+        if (filteredSizes[target] == 0) {
+            // Keep a pulsing title on one mask instead of crossing a fixed bucket boundary every cycle.
+            final int radius = Math.max(1, target / 10);
+            final int end = Math.min(filteredSizes.length - 1, target + radius);
+            for (int i = target - radius; i <= end; i++) {
+                if (filteredSizes[i] == 0) {
+                    filteredSizes[i] = target;
+                }
+            }
+        }
+        return filteredSizes[target];
+    }
+
+    Glyph get(FontFace face, FontFace.Metrics metrics, int emX, int emY, int shiftX, int shiftY, Glyph previous) {
+        // Most occurrences of a Minecraft character share one mask across many frames.
+        // Check the page generation first, as its space can be reused after eviction.
+        if (previous != null && previous.generation == previous.page.generation
+                && previous.key.face == face && previous.key.index == metrics.index()
+                && previous.key.emX == emX && previous.key.emY == emY
+                && previous.key.shiftX == shiftX && previous.key.shiftY == shiftY) {
+            previous.page.usedInFrame = frame;
+            return previous;
+        }
+
+        final Key key = new Key(face, metrics.index(), emX, emY, shiftX, shiftY);
+        final Glyph cached = glyphs.get(key);
         if (cached != null) {
             cached.page.usedInFrame = frame;
             return cached;
@@ -58,36 +85,41 @@ final class GlyphAtlas implements AutoCloseable {
                     .maxTextureSizeForFormat(GpuFormat.R8_UNORM);
         }
 
-        final FT_GlyphSlot slot = face.rasterize(metrics.index(), emX, emY, shiftX, shiftY);
-        FT_Bitmap bitmap = slot.bitmap();
-        if (bitmap.width() == 0 || bitmap.rows() == 0) {
-            return null;
-        }
+        final FontFace.Bitmap bitmap = face.rasterize(metrics.index(), emX, emY, shiftX, shiftY);
+        if (bitmap == null) return null;
         // A transparent texel on all four sides keeps linear filtering inside the glyph's allocation.
         int width = bitmap.width() + 2;
-        int height = bitmap.rows() + 2;
-        Slot location = reserve(width, height);
+        int height = bitmap.height() + 2;
+        // Classify the entire run by em size so a short letter between two tall ones doesn't split a draw.
+        final boolean large = Math.max(emX, emY) > LARGE_EM_PIXELS * 64;
+        Slot location = reserve(width, height, large);
         if (location == null) {
             return null;
         }
 
-        Page page = location.page;
-        writeBitmap(page.texture, location.x, location.y, bitmap, width, height);
-        Glyph glyph = new Glyph(page, slot.bitmap_left() - 1, -slot.bitmap_top() - 1, width, height,
-                location.x / (float) page.width, location.y / (float) page.height,
-                (location.x + width) / (float) page.width, (location.y + height) / (float) page.height);
+        final Shelf shelf = location.shelf;
+        final Page page = shelf.page;
+        if (shelf.dirtyHeight == 0) {
+            pending.add(shelf);
+        }
+        shelf.append(location.x, bitmap);
+        // Stop at the centers of the transparent border texels, even when rotated or magnified.
+        final Glyph glyph = new Glyph(page, page.generation, key, bitmap.left() - 0.5f, bitmap.top() - 0.5f,
+                width - 1, height - 1,
+                (location.x + 0.5f) / page.width, (shelf.y + 0.5f) / page.height,
+                (location.x + width - 0.5f) / page.width, (shelf.y + height - 0.5f) / page.height);
         glyphs.put(key, glyph);
         page.keys.add(key);
         page.usedInFrame = frame;
         return glyph;
     }
 
-    private Slot reserve(int width, int height) {
+    private Slot reserve(int width, int height, boolean largeEm) {
         if (width > maxTextureSize || height > maxTextureSize) {
             return null;
         }
         int standardSize = Math.min(PAGE_SIZE, maxTextureSize);
-        boolean large = Math.max(width, height) > Math.min(LARGE_GLYPH_THRESHOLD, standardSize);
+        boolean large = largeEm || Math.max(width, height) > standardSize;
         List<Page> pages = large ? largePages : standardPages;
         for (Page page : pages) {
             Slot available = page.reserve(width, height);
@@ -96,8 +128,11 @@ final class GlyphAtlas implements AutoCloseable {
             }
         }
 
-        int targetWidth = large ? largePageDimension(width) : standardSize;
-        int targetHeight = large ? largePageDimension(height) : standardSize;
+        // A very large heading can be only one shelf tall. Make room for a screen-wide run on that shelf.
+        final boolean singleRow = large && height > standardSize / 2;
+        final int runWidth = singleRow ? Math.max(width, Minecraft.getInstance().gameRenderer.mainRenderTarget().width) : width;
+        final int targetWidth = large ? largePageDimension(runWidth) : standardSize;
+        final int targetHeight = large ? largePageDimension(height) : standardSize;
         if (pages.size() < (large ? LARGE_PAGE_LIMIT : STANDARD_PAGE_LIMIT)) {
             final Page page = new Page(targetWidth, targetHeight);
             pages.add(page);
@@ -112,14 +147,18 @@ final class GlyphAtlas implements AutoCloseable {
             }
         }
         if (previous == null) {
+            if (large && width <= standardSize && height <= standardSize) {
+                return reserve(width, height, false);
+            }
             return null;
         }
 
+        previous.generation++;
         previous.keys.forEach(glyphs::remove);
         previous.keys.clear();
         previous.shelves.clear();
         previous.shelfBottom = 0;
-        if (previous.width < width || previous.height < height) {
+        if (previous.width < targetWidth || previous.height < targetHeight) {
             final Page replacement = new Page(Math.max(targetWidth, previous.width), Math.max(targetHeight, previous.height));
             pages.set(pages.indexOf(previous), replacement);
             previous.close();
@@ -130,33 +169,34 @@ final class GlyphAtlas implements AutoCloseable {
 
     private int largePageDimension(int glyphDimension) {
         int granularity = 256;
-        return Math.min(maxTextureSize, Math.max(512, Math.ceilDiv(glyphDimension, granularity) * granularity));
+        return Math.min(maxTextureSize, Math.max(PAGE_SIZE, Math.ceilDiv(glyphDimension, granularity) * granularity));
     }
 
-    private void writeBitmap(GpuTexture texture, int x, int y, FT_Bitmap bitmap, int width, int height) {
-        if (bitmap.pixel_mode() != FT_PIXEL_MODE_GRAY || Short.toUnsignedInt(bitmap.num_grays()) != 256) {
-            throw new IllegalStateException("Expected 8-bit FreeType grayscale coverage");
+    ByteBuffer prepareUpload(int bytes) {
+        if (uploadBuffer == null || uploadBuffer.capacity() < bytes) {
+            uploadBuffer = MemoryUtil.memRealloc(uploadBuffer, bytes);
         }
-        int uploadSize = Math.multiplyExact(width, height);
-        if (uploadBuffer == null || uploadBuffer.capacity() < uploadSize) {
-            uploadBuffer = MemoryUtil.memRealloc(uploadBuffer, uploadSize);
-        }
-        uploadBuffer.clear().limit(uploadSize);
-        long dest = MemoryUtil.memAddress(uploadBuffer);
-        long source = MemoryUtil.memAddress(bitmap.buffer(0));
-        int pitch = bitmap.pitch();
+        return uploadBuffer.clear().limit(bytes);
+    }
 
-        MemoryUtil.memSet(dest, 0, width);
-        for (int row = 0; row < height - 2; row++) {
-            long destRow = dest + (long) (row + 1) * width;
-            MemoryUtil.memPutByte(destRow, (byte) 0);
-            MemoryUtil.memCopy(source + (long) row * pitch, destRow + 1, width - 2);
-            MemoryUtil.memPutByte(destRow + width - 1, (byte) 0);
+    // Consecutive new glyphs share one transfer per shelf. Cached frames never open an encoder.
+    void flush() {
+        if (pending.isEmpty()) return;
+        final CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+        for (final Shelf shelf : pending) {
+            final int width = shelf.right - shelf.uploaded;
+            final int height = shelf.dirtyHeight;
+            // RenderPearl shares staging memory with RGBA8 copies, which require four-byte alignment.
+            final int bytes = Math.multiplyExact(width, height);
+            prepareUpload(Math.ceilDiv(bytes, 4) * 4);
+            for (int y = 0; y < height; y++) {
+                uploadBuffer.put(y * width, shelf.coverage, y * shelf.page.width + shelf.uploaded, width);
+            }
+            encoder.writeToTexture(shelf.page.texture, uploadBuffer, 0, 0, shelf.uploaded, shelf.y, width, height);
+            shelf.uploaded = shelf.right;
+            shelf.dirtyHeight = 0;
         }
-        MemoryUtil.memSet(dest + (long) (height - 1) * width, 0, width);
-
-        RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture, uploadBuffer,
-                0, 0, x, y, width, height);
+        pending.clear();
     }
 
     @Override
@@ -166,13 +206,14 @@ final class GlyphAtlas implements AutoCloseable {
         MemoryUtil.memFree(uploadBuffer);
     }
 
-    private record Key(FreeTypeFace face, int index, int emX, int emY, int shiftX, int shiftY) {
+    private record Key(FontFace face, int index, int emX, int emY, int shiftX, int shiftY) {
     }
 
-    record Glyph(Page page, int left, int top, int width, int height, float u0, float v0, float u1, float v1) {
+    record Glyph(Page page, int generation, Key key, float left, float top, int width, int height,
+                 float u0, float v0, float u1, float v1) {
     }
 
-    private record Slot(Page page, int x, int y) {
+    private record Slot(Shelf shelf, int x) {
     }
 
     static final class Page implements AutoCloseable {
@@ -184,6 +225,7 @@ final class GlyphAtlas implements AutoCloseable {
         private final List<Key> keys = new ArrayList<>();
         private final List<Shelf> shelves = new ArrayList<>();
         private int shelfBottom;
+        private int generation;
         private long usedInFrame = -1;
 
         private Page(int width, int height) {
@@ -218,12 +260,12 @@ final class GlyphAtlas implements AutoCloseable {
                 if (height > this.height - shelfBottom) {
                     return null;
                 }
-                best = new Shelf(shelfBottom, height);
+                best = new Shelf(this, shelfBottom, height);
                 shelves.add(best);
                 shelfBottom += height;
             }
 
-            final Slot slot = new Slot(this, best.right, best.y);
+            final Slot slot = new Slot(best, best.right);
             best.right += width;
             return slot;
         }
@@ -240,13 +282,26 @@ final class GlyphAtlas implements AutoCloseable {
     }
 
     private static final class Shelf {
+        private final Page page;
         private final int y;
         private final int height;
+        private final byte[] coverage;
         private int right;
+        private int uploaded;
+        private int dirtyHeight;
 
-        private Shelf(int y, int height) {
+        private Shelf(Page page, int y, int height) {
+            this.page = page;
             this.y = y;
             this.height = height;
+            coverage = new byte[Math.multiplyExact(page.width, height)];
+        }
+
+        private void append(int x, FontFace.Bitmap bitmap) {
+            for (int row = 0; row < bitmap.height(); row++) {
+                bitmap.coverage().get(bitmap.rowStart(row), coverage, (row + 1) * page.width + x + 1, bitmap.width());
+            }
+            dirtyHeight = Math.max(dirtyHeight, bitmap.height() + 2);
         }
     }
 }

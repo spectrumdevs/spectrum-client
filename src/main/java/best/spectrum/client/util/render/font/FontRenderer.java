@@ -8,9 +8,7 @@
 package best.spectrum.client.util.render.font;
 
 import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -18,13 +16,10 @@ import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.font.TextRenderable;
 import net.minecraft.client.gui.font.glyphs.BakedGlyph;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
-import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.BindGroupLayouts;
-import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.pipeline.variant.GuiRenderPipelineVariant;
 import net.minecraft.client.renderer.state.WindowRenderState;
 import net.minecraft.client.renderer.state.gui.GlyphRenderState;
-import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import org.joml.Matrix3x2f;
@@ -33,15 +28,13 @@ import org.lwjgl.system.MemoryStack;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 import static org.lwjgl.util.freetype.FreeType.FT_Done_FreeType;
 import static org.lwjgl.util.freetype.FreeType.FT_Init_FreeType;
 
 public final class FontRenderer {
-    private static final GuiPipeline PIPELINE = GuiPipeline.of(() -> RenderPipeline.builder()
+    static final GuiPipeline PIPELINE = GuiPipeline.of(() -> RenderPipeline.builder()
             .withLocation(Identifier.fromNamespaceAndPath("spectrum", "pipeline/gui_glyph"))
             .withVertexShader("core/position_tex_color")
             .withFragmentShader(Identifier.fromNamespaceAndPath("spectrum", "core/gui_glyph_coverage"))
@@ -53,14 +46,10 @@ public final class FontRenderer {
             .withPrimitiveTopology(PrimitiveTopology.QUADS)
             .withCull(false)
             .build());
-    private static final int PHASES = 4;
-    private static final int FIXED_POINT = 64;
-    private static final int MAX_EM_PIXELS = 32_768;
-
     private static FontRenderer instance;
 
     private final long library;
-    private final EnumMap<Weight, FreeTypeFace> faces = new EnumMap<>(Weight.class);
+    private final EnumMap<Weight, FontFace> faces = new EnumMap<>(Weight.class);
     private final GlyphAtlas atlas = new GlyphAtlas();
 
     private FontRenderer() {
@@ -91,6 +80,18 @@ public final class FontRenderer {
         }
     }
 
+    public static void flushGlyphs() {
+        if (instance != null) {
+            instance.atlas.flush();
+        }
+    }
+
+    public static void beginFrame() {
+        if (instance != null) {
+            instance.atlas.beginFrame();
+        }
+    }
+
     public static float width(String text, float size, Weight weight) {
         return width(text, size, weight, 0);
     }
@@ -100,7 +101,7 @@ public final class FontRenderer {
             return 0;
         }
 
-        FreeTypeFace face = font().face(weight);
+        FontFace face = font().face(weight);
         float advance = 0;
         int count = 0;
         for (int i = 0; i < text.length();) {
@@ -109,7 +110,7 @@ public final class FontRenderer {
             if (invisibleFormat(codepoint)) {
                 continue;
             }
-            FreeTypeFace.Metrics glyph = face.metrics(codepoint);
+            FontFace.Metrics glyph = face.metrics(codepoint);
             if (glyph != null) {
                 advance += glyph.advance();
             } else {
@@ -135,7 +136,7 @@ public final class FontRenderer {
             return new InkBounds(0, 0, 0, 0);
         }
 
-        FreeTypeFace face = font().face(weight);
+        FontFace face = font().face(weight);
         float advance = 0;
         final Bounds bounds = new Bounds();
         int count = 0;
@@ -145,7 +146,7 @@ public final class FontRenderer {
             if (invisibleFormat(codepoint)) {
                 continue;
             }
-            FreeTypeFace.Metrics glyph = face.metrics(codepoint);
+            FontFace.Metrics glyph = face.metrics(codepoint);
             float penX = advance * size + count++ * letterSpacing;
             if (glyph == null) {
                 final BakedGlyph fallback = MinecraftGlyphs.find(codepoint);
@@ -184,27 +185,11 @@ public final class FontRenderer {
         }
 
         final Matrix3x2f pose = new Matrix3x2f(graphics.pose());
-        final GameRenderer renderer = Minecraft.getInstance().gameRenderer;
-        final WindowRenderState window = renderer.gameRenderState().windowRenderState;
-        final RenderTarget target = renderer.mainRenderTarget();
-        int guiWidth = graphics.guiWidth();
-        int guiHeight = graphics.guiHeight();
+        final WindowRenderState window = Minecraft.getInstance().gameRenderer.gameRenderState().windowRenderState;
+        final int guiWidth = graphics.guiWidth();
+        final int guiHeight = graphics.guiHeight();
         // The secondary GUI exposes the framebuffer extent. Vanilla divides that extent by GUI scale.
-        int guiScale = guiWidth == window.width && guiHeight == window.height ? 1 : window.guiScale;
-        float pixelX = (float) target.width * guiScale / window.width;
-        float pixelY = (float) target.height * guiScale / window.height;
-        float densityX = (float) Math.hypot(pose.m00() * pixelX, pose.m01() * pixelY);
-        float densityY = (float) Math.hypot(pose.m10() * pixelX, pose.m11() * pixelY);
-        if (!(densityX > 0 && densityY > 0) || size * Math.max(densityX, densityY) > MAX_EM_PIXELS) {
-            return;
-        }
-
-        int emX = Math.max(FIXED_POINT, Mth.ceil(size * densityX * FIXED_POINT));
-        int emY = Math.max(FIXED_POINT, Mth.ceil(size * densityY * FIXED_POINT));
-        boolean axisAligned = pose.m00() > 0 && pose.m11() > 0 && pose.m01() == 0 && pose.m10() == 0;
-        float offsetX = pose.m20() * pixelX;
-        float offsetY = pose.m21() * pixelY;
-        Placement vertical = placement(baselineY, densityY, offsetY, axisAligned);
+        final boolean physicalPixels = guiWidth == window.width && guiHeight == window.height;
         ScreenRectangle scissor = graphics.scissorStack.peek();
         ScreenRectangle viewport = new ScreenRectangle(0, 0, guiWidth, guiHeight);
         ScreenRectangle clip = scissor == null ? viewport : viewport.intersection(scissor);
@@ -213,8 +198,9 @@ public final class FontRenderer {
         }
 
         FontRenderer font = font();
-        FreeTypeFace face = font.face(weight);
-        Map<GlyphAtlas.Page, Batch> batches = new LinkedHashMap<>();
+        FontFace face = font.face(weight);
+        final GlyphRaster raster = new GlyphRaster(font.atlas, pose, size, physicalPixels, false);
+        Batch batch = null;
         float advance = 0;
         int count = 0;
         for (int i = 0; i < text.length();) {
@@ -223,15 +209,17 @@ public final class FontRenderer {
             if (invisibleFormat(codepoint)) {
                 continue;
             }
-            FreeTypeFace.Metrics metrics = face.metrics(codepoint);
+            FontFace.Metrics metrics = face.metrics(codepoint);
             float penX = x + advance * size + count++ * letterSpacing;
             if (metrics == null) {
                 final BakedGlyph fallback = MinecraftGlyphs.find(codepoint);
                 if (fallback != null) {
                     final TextRenderable visible = MinecraftGlyphs.renderable(fallback, weight == Weight.BOLD, argb);
                     if (visible != null) {
-                        submitBatches(graphics, pose, batches, argb, scissor, clip);
-                        batches.clear();
+                        if (batch != null) {
+                            batch.submit(graphics, pose, scissor, clip);
+                            batch = null;
+                        }
                         float scale = MinecraftGlyphs.logicalScale(size);
                         final Matrix3x2f glyphPose = new Matrix3x2f(pose).translate(penX, baselineY).scale(scale);
                         submitMinecraftGlyph(graphics, glyphPose, visible, scissor, clip);
@@ -242,29 +230,22 @@ public final class FontRenderer {
                 metrics = face.missing();
             }
             if (metrics.width() > 0 && metrics.height() > 0
-                    && visible(metrics, penX, baselineY, size, pose, clip, pixelX, pixelY)) {
-                Placement horizontal = placement(penX, densityX, offsetX, axisAligned);
-                GlyphAtlas.Glyph glyph = font.atlas.get(face, metrics, emX, emY, horizontal.phase, vertical.phase);
-                if (glyph != null) {
-                    final Quad quad = new Quad(horizontal.origin + glyph.left() / densityX,
-                            vertical.origin + glyph.top() / densityY, glyph.width() / densityX,
-                            glyph.height() / densityY, glyph.u0(), glyph.v0(), glyph.u1(), glyph.v1());
-                    batches.computeIfAbsent(glyph.page(), Batch::new).add(quad, pose);
+                    && visible(metrics, penX, baselineY, size, pose, clip, raster.pixelX, raster.pixelY)) {
+                final GlyphRaster.Quad quad = raster.quad(face, metrics, null, penX, baselineY, argb, 0, 0, false);
+                if (quad != null) {
+                    if (batch == null || batch.page != quad.glyph().page()) {
+                        if (batch != null) {
+                            batch.submit(graphics, pose, scissor, clip);
+                        }
+                        batch = new Batch(quad.glyph().page());
+                    }
+                    batch.add(quad, pose);
                 }
             }
             advance += metrics.advance();
         }
-        submitBatches(graphics, pose, batches, argb, scissor, clip);
-    }
-
-    private static void submitBatches(GuiGraphicsExtractor graphics, Matrix3x2f pose, Map<GlyphAtlas.Page, Batch> batches,
-                                      int argb, ScreenRectangle scissor, ScreenRectangle clip) {
-        for (Batch batch : batches.values()) {
-            ScreenRectangle bounds = batch.bounds.clip(clip);
-            if (bounds != null) {
-                graphics.guiRenderState.addGuiElement(new GlyphMesh(batch.page.textureSetup(), pose, batch.quads,
-                        argb, scissor, bounds));
-            }
+        if (batch != null) {
+            batch.submit(graphics, pose, scissor, clip);
         }
     }
 
@@ -281,16 +262,10 @@ public final class FontRenderer {
         }
     }
 
-    public static void beginFrame() {
-        if (instance != null) {
-            instance.atlas.beginFrame();
-        }
-    }
-
     public static void close() {
         if (instance != null) {
             instance.atlas.close();
-            instance.faces.values().forEach(FreeTypeFace::close);
+            instance.faces.values().forEach(FontFace::close);
             FT_Done_FreeType(instance.library);
             instance = null;
         }
@@ -303,7 +278,7 @@ public final class FontRenderer {
         return instance;
     }
 
-    private FreeTypeFace face(Weight weight) {
+    private FontFace face(Weight weight) {
         return faces.computeIfAbsent(weight, key -> new FreeTypeFace(library, key.filename));
     }
 
@@ -317,7 +292,7 @@ public final class FontRenderer {
                 || codepoint >= 0xE0100 && codepoint <= 0xE01EF);
     }
 
-    private static boolean visible(FreeTypeFace.Metrics glyph, float x, float y, float size, Matrix3x2f pose,
+    private static boolean visible(FontFace.Metrics glyph, float x, float y, float size, Matrix3x2f pose,
                                    ScreenRectangle clip, float pixelX, float pixelY) {
         float width = glyph.width() * size;
         float height = glyph.height() * size;
@@ -330,24 +305,6 @@ public final class FontRenderer {
         float halfHeight = (Math.abs(pose.m01()) * width + Math.abs(pose.m11()) * height) * 0.5f + 2 / pixelY;
         return clipX + halfWidth > clip.left() && clipX - halfWidth < clip.right()
                 && clipY + halfHeight > clip.top() && clipY - halfHeight < clip.bottom();
-    }
-
-    private static Placement placement(float position, float density, float offset, boolean align) {
-        if (!align) {
-            return new Placement(position, 0);
-        }
-
-        // Encode the fractional shift in FreeType's mask while the quad remains pixel-aligned.
-        int subpixel = Math.round((position * density + offset) * PHASES);
-        float origin = (Math.floorDiv(subpixel, PHASES) - offset) / density;
-        int phase = Math.floorMod(subpixel, PHASES) * (FIXED_POINT / PHASES);
-        return new Placement(origin, phase);
-    }
-
-    private record Placement(float origin, int phase) {
-    }
-
-    private record Quad(float x, float y, float width, float height, float u0, float v0, float u1, float v1) {
     }
 
     private static final class Bounds {
@@ -384,43 +341,24 @@ public final class FontRenderer {
 
     private static final class Batch {
         private final GlyphAtlas.Page page;
-        private final List<Quad> quads = new ArrayList<>();
+        private final List<GlyphRaster.Quad> quads = new ArrayList<>();
         private final Bounds bounds = new Bounds();
 
         private Batch(GlyphAtlas.Page page) {
             this.page = page;
         }
 
-        private void add(Quad quad, Matrix3x2f pose) {
+        private void add(GlyphRaster.Quad quad, Matrix3x2f pose) {
             quads.add(quad);
-            bounds.includeTransformed(quad.x, quad.y, quad.width, quad.height, pose);
-        }
-    }
-
-    private record GlyphMesh(TextureSetup textureSetup, Matrix3x2f pose, List<Quad> quads, int color,
-                             ScreenRectangle scissorArea, ScreenRectangle bounds) implements GuiElementRenderState {
-        @Override
-        public GuiPipeline pipeline() {
-            return PIPELINE;
+            bounds.includeTransformed(quad.x(), quad.y(), quad.width(), quad.height(), pose);
         }
 
-        @Override
-        public void buildVertices(VertexConsumer vertices) {
-            for (Quad quad : quads) {
-                float right = quad.x + quad.width;
-                float bottom = quad.y + quad.height;
-                vertex(vertices, quad.x, quad.y, quad.u0, quad.v0);
-                vertex(vertices, quad.x, bottom, quad.u0, quad.v1);
-                vertex(vertices, right, bottom, quad.u1, quad.v1);
-                vertex(vertices, right, quad.y, quad.u1, quad.v0);
+        private void submit(GuiGraphicsExtractor graphics, Matrix3x2f pose, ScreenRectangle scissor, ScreenRectangle clip) {
+            final ScreenRectangle visible = bounds.clip(clip);
+            if (visible != null) {
+                graphics.guiRenderState.addGuiElement(new GlyphRaster.Mesh(page.textureSetup(), pose, quads,
+                        scissor, visible));
             }
-        }
-
-        private void vertex(VertexConsumer vertices, float x, float y, float u, float v) {
-            vertices.addVertex(pose.m00() * x + pose.m10() * y + pose.m20(),
-                            pose.m01() * x + pose.m11() * y + pose.m21(), 0)
-                    .setUv(u, v)
-                    .setColor(color);
         }
     }
 }

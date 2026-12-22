@@ -12,6 +12,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
+import org.lwjgl.util.freetype.FT_Bitmap;
 import org.lwjgl.util.freetype.FT_Face;
 import org.lwjgl.util.freetype.FT_GlyphSlot;
 import org.lwjgl.util.freetype.FT_Glyph_Metrics;
@@ -32,12 +33,13 @@ import static org.lwjgl.util.freetype.FreeType.FT_LOAD_NO_SCALE;
 import static org.lwjgl.util.freetype.FreeType.FT_Load_Glyph;
 import static org.lwjgl.util.freetype.FreeType.FT_New_Memory_Face;
 import static org.lwjgl.util.freetype.FreeType.FT_Outline_Translate;
+import static org.lwjgl.util.freetype.FreeType.FT_PIXEL_MODE_GRAY;
 import static org.lwjgl.util.freetype.FreeType.FT_RENDER_MODE_NORMAL;
 import static org.lwjgl.util.freetype.FreeType.FT_Render_Glyph;
 import static org.lwjgl.util.freetype.FreeType.FT_Select_Charmap;
 import static org.lwjgl.util.freetype.FreeType.FT_Set_Char_Size;
 
-final class FreeTypeFace implements AutoCloseable {
+final class FreeTypeFace implements FontFace {
     private static final String DIRECTORY = "/assets/spectrum/font/";
 
     private final ByteBuffer fontBytes;
@@ -85,12 +87,14 @@ final class FreeTypeFace implements AutoCloseable {
         }
     }
 
-    Metrics metrics(int codepoint) {
+    @Override
+    public Metrics metrics(int codepoint) {
         int index = glyphIndices.get(codepoint);
         return index == 0 ? null : glyphMetrics.computeIfAbsent(index, this::loadMetrics);
     }
 
-    Metrics missing() {
+    @Override
+    public Metrics missing() {
         return glyphMetrics.computeIfAbsent(0, this::loadMetrics);
     }
 
@@ -101,11 +105,13 @@ final class FreeTypeFace implements AutoCloseable {
                 -metrics.horiBearingY() * emScale, metrics.width() * emScale, metrics.height() * emScale);
     }
 
-    float lineCenterToBaseline() {
+    @Override
+    public float lineCenterToBaseline() {
         return (face.ascender() + face.descender()) * emScale * 0.5f;
     }
 
-    FT_GlyphSlot rasterize(int index, int emX, int emY, int shiftX, int shiftY) {
+    @Override
+    public Bitmap rasterize(int index, int emX, int emY, int shiftX, int shiftY) {
         if (emX != currentEmX || emY != currentEmY) {
             check(FT_Set_Char_Size(face, emX, emY, 72, 72), "set raster size");
             currentEmX = emX;
@@ -115,7 +121,18 @@ final class FreeTypeFace implements AutoCloseable {
         final FT_GlyphSlot slot = face.glyph();
         FT_Outline_Translate(slot.outline(), shiftX, -shiftY);
         check(FT_Render_Glyph(slot, FT_RENDER_MODE_NORMAL), "rasterize grayscale glyph");
-        return slot;
+
+        final FT_Bitmap bitmap = slot.bitmap();
+        int width = bitmap.width();
+        int height = bitmap.rows();
+        if (width == 0 || height == 0) return null;
+        if (bitmap.pixel_mode() != FT_PIXEL_MODE_GRAY || Short.toUnsignedInt(bitmap.num_grays()) != 256) {
+            throw new IllegalStateException("Expected 8-bit FreeType grayscale coverage");
+        }
+
+        int pitch = bitmap.pitch();
+        return new Bitmap(width, height, slot.bitmap_left(), -slot.bitmap_top(),
+                bitmap.buffer(Math.multiplyExact(Math.abs(pitch), height)), pitch);
     }
 
     @Override
@@ -128,8 +145,5 @@ final class FreeTypeFace implements AutoCloseable {
         if (result != 0) {
             throw new IllegalStateException("FreeType could not " + operation + " (error " + result + ")");
         }
-    }
-
-    record Metrics(int index, float advance, float left, float top, float width, float height) {
     }
 }
