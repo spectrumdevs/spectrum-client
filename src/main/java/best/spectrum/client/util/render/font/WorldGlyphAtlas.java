@@ -41,6 +41,7 @@ final class WorldGlyphAtlas implements AutoCloseable {
     private final GlyphAtlas staging;
     private final List<Page> pages = new ArrayList<>();
     private long frame;
+    private long nextPageId;
 
     WorldGlyphAtlas(TextureManager textures, GlyphAtlas staging) {
         this.textures = textures;
@@ -49,9 +50,11 @@ final class WorldGlyphAtlas implements AutoCloseable {
 
     void beginFrame() {
         frame++;
-        // A single multilingual scene may need more pages than the normal cache.
-        while (pages.size() > CACHED_PAGES && pages.getLast().usedInFrame < frame - 1) {
-            pages.removeLast().close();
+        // A multilingual scene can keep the last page live after earlier pages become idle.
+        for (int i = pages.size() - 1; i >= 0 && pages.size() > CACHED_PAGES; i--) {
+            if (pages.get(i).usedInFrame < frame - 1) {
+                pages.remove(i).close();
+            }
         }
     }
 
@@ -85,7 +88,7 @@ final class WorldGlyphAtlas implements AutoCloseable {
             page.generation++;
             page.tree = new DynamicAtlasTree(0, 0, PAGE_SIZE, PAGE_SIZE);
         } else {
-            page = new Page(pages.size());
+            page = new Page();
             pages.add(page);
         }
         return stitch(page, page.tree.insert(width, height, 0), bitmap, size);
@@ -163,8 +166,8 @@ final class WorldGlyphAtlas implements AutoCloseable {
         final GlyphRenderTypes types;
         final TextureResources resources;
 
-        private Page(int index) {
-            id = Identifier.fromNamespaceAndPath("spectrum", "font/game/" + index);
+        private Page() {
+            id = Identifier.fromNamespaceAndPath("spectrum", "font/game/" + nextPageId++);
             types = WorldTextPipeline.types(id);
             final GpuDevice device = RenderSystem.getDevice();
             final GpuTexture texture = device.createTexture(id.toString(),
