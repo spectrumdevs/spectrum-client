@@ -14,8 +14,10 @@ import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.ModuleRegistry;
 import best.spectrum.client.module.TestModules;
 import best.spectrum.client.module.impl.client.ClientRegistry;
+import best.spectrum.client.module.input.Keybind;
 import best.spectrum.client.module.setting.BooleanSetting;
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.InputConstants;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,11 +26,13 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -36,7 +40,8 @@ class ConfigManagerTest {
     @TempDir
     Path directory;
 
-    private final ModuleManager modules = TestModules.create(new ClientRegistry(), new ProbeRegistry());
+    private final List<String> enabled = new ArrayList<>();
+    private final ModuleManager modules = TestModules.create(new ClientRegistry(), new ProbeRegistry(enabled));
     private ConfigManager config;
     private Path active;
 
@@ -49,6 +54,66 @@ class ConfigManagerTest {
     @AfterEach
     void unregisterModules() {
         modules.modules().forEach(EventManager.getInstance()::unregister);
+    }
+
+    @Test
+    void enabledOriginalWinsBeforeAnyCloneCallbacks() throws IOException {
+        Files.writeString(active, """
+                {
+                  "clones": [{"source": "probe", "number": 2, "enabled": true}],
+                  "probe": {"enabled": true}
+                }
+                """);
+
+        config.restoreStartup();
+
+        assertEquals(List.of("probe"), enabled);
+        assertFalse(modules.find("probe-2").orElseThrow().isEnabled());
+    }
+
+    @Test
+    void namedProfileEnablesOnlyTheFirstEnabledCloneInFileOrder() throws IOException {
+        config.restoreStartup();
+        Files.writeString(directory.resolve("configs/legacy.json"), """
+                {
+                  "clones": [
+                    {"source": "probe", "number": 3, "enabled": false},
+                    {"source": "probe", "number": 9, "enabled": true},
+                    {"source": "probe", "number": 1, "enabled": true}
+                  ]
+                }
+                """);
+
+        config.loadConfig("legacy");
+
+        assertEquals(List.of("probe-9"), enabled);
+        assertEquals("probe-9", modules.active(Probe.class).orElseThrow().id());
+        final JsonObject sibling = JsonFile.read(active).getAsJsonArray("clones").get(2).getAsJsonObject();
+        assertFalse(sibling.get("enabled").getAsBoolean());
+    }
+
+    @Test
+    void activeCloneKeepsIndependentSettingsAndBindAcrossReload() throws IOException {
+        config.restoreStartup();
+        final Probe original = modules.find(Probe.class).orElseThrow();
+        original.option.set(true);
+        final Module clone = config.cloneModule(original);
+        original.option.set(false);
+        final Keybind bind = new Keybind(InputConstants.getKey("key.keyboard.f"), InputConstants.MOD_CONTROL);
+        modules.setKeybind(clone, bind);
+        modules.setEnabled(clone, true);
+        config.saveActive();
+
+        config.restoreStartup();
+
+        final Probe restored = modules.active(Probe.class).orElseThrow();
+        assertNotSame(clone, restored);
+        assertEquals(clone.id(), restored.id());
+        assertFalse(clone.isEnabled());
+        assertTrue(restored.option.get());
+        assertEquals(bind, restored.keybind());
+        assertFalse(original.option.get());
+        assertEquals(Keybind.UNBOUND, original.keybind());
     }
 
     @Test
@@ -68,7 +133,8 @@ class ConfigManagerTest {
     void repairsBadValuesAndKeepsUnknownSettingsAndOriginalBackup() throws IOException {
         final String damaged = """
                 {
-                  "probe": {"enabled": "invalid", "settings": {"future": 42}}
+                  "probe": {"enabled": "invalid", "settings": {"future": 42}},
+                  "clones": [{"source": "probe", "number": 7, "settings": {"future": 11}}]
                 }
                 """;
         Files.writeString(active, damaged);
@@ -77,8 +143,10 @@ class ConfigManagerTest {
 
         final JsonObject repaired = JsonFile.read(active);
         final JsonObject original = repaired.getAsJsonObject("probe");
+        final JsonObject clone = repaired.getAsJsonArray("clones").get(0).getAsJsonObject();
         assertFalse(original.get("enabled").getAsBoolean());
         assertEquals(42, original.getAsJsonObject("settings").get("future").getAsInt());
+        assertEquals(11, clone.getAsJsonObject("settings").get("future").getAsInt());
         assertEquals(damaged, readOnlyBackup());
     }
 
@@ -105,18 +173,25 @@ class ConfigManagerTest {
     }
 
     private static final class ProbeRegistry extends ModuleRegistry {
-        ProbeRegistry() {
+        ProbeRegistry(List<String> enabled) {
             super(ModuleCategory.MISC);
-            register(new Probe());
+            register(() -> new Probe(enabled));
         }
     }
 
     private static final class Probe extends Module {
+        private final List<String> enabled;
         private final BooleanSetting option = BooleanSetting.builder("option").build();
 
-        Probe() {
-            super("Probe", "Exercise module profile settings.");
+        Probe(List<String> enabled) {
+            super("Probe", "Record which copy is enabled.");
+            this.enabled = enabled;
             addSettings(option);
+        }
+
+        @Override
+        protected void onEnable() {
+            enabled.add(id());
         }
     }
 }

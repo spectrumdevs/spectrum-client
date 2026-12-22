@@ -26,7 +26,9 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -105,7 +107,7 @@ public final class ConfigManager {
 
     public LoadResult loadConfig(String name) throws IOException {
         final JsonObject encoded = JsonFile.read(savedConfigPath(name));
-        final List<String> skipped = applyModules(profiles.decode(encoded));
+        final List<String> skipped = applyModules(profiles.decode(encoded, true));
         try {
             saveActive();
             return new LoadResult(skipped, null);
@@ -149,7 +151,7 @@ public final class ConfigManager {
             LOGGER.error("Could not restore ClickGUI config at {}", clickGui.path(), failure);
         }
 
-        final Profile profile = profiles.decode(active.encoded());
+        final Profile profile = profiles.decode(active.encoded(), true);
         applyModules(profile);
         if (active.needsRepair(profile.malformed()) || active.encoded().has(clickGuiSettings.id())) {
             try {
@@ -184,6 +186,15 @@ public final class ConfigManager {
     }
 
     private List<String> applyModules(Profile profile) {
+        // Decode visits originals first, then clones in file order. Only the winner runs onEnable.
+        final Map<Module, Module> owners = new HashMap<>();
+        for (final State state : profile.states()) {
+            if (state.enabled()) {
+                owners.putIfAbsent(state.module().original(), state.module());
+            }
+        }
+
+        modules.replaceClones(profile.states().stream().map(State::module).filter(Module::isClone).toList());
         for (final State state : profile.states()) {
             state.settings().forEach(Runnable::run);
             if (state.module().isToggleable()) {
@@ -195,14 +206,25 @@ public final class ConfigManager {
         for (final State state : profile.states()) {
             final Module module = state.module();
             if (!module.isToggleable()) continue;
+            final Module owner = owners.get(module.original());
+            if (owner != null && module != owner) continue;
+
             try {
-                modules.setEnabled(module, state.enabled());
+                modules.setEnabled(module, owner != null);
             } catch (RuntimeException | Error failure) {
                 LOGGER.error("Could not restore enabled state for module {}", module.id(), failure);
                 skipped.add(module.name());
             }
         }
         return List.copyOf(skipped);
+    }
+
+    public Module cloneModule(Module source) {
+        final Module clone = modules.createClone(source);
+        ModuleProfileCodec.copySettings(source, clone);
+        modules.addClone(clone);
+        saveActiveAfterChange();
+        return clone;
     }
 
     private void saveActiveAndLog() {
@@ -247,12 +269,12 @@ public final class ConfigManager {
 
     private void saveModules(Path path) throws IOException {
         final JsonFile file = JsonFile.readForUpdate(path);
-        writeModules(file, profiles.decode(file.encoded()));
+        writeModules(file, profiles.decode(file.encoded(), false));
     }
 
     private void writeModules(JsonFile file, Profile profile) throws IOException {
         file.encoded().remove(clickGuiSettings.id());
-        profiles.encode(file.encoded());
+        profiles.encode(file.encoded(), profile);
         file.write(profile.malformed());
     }
 

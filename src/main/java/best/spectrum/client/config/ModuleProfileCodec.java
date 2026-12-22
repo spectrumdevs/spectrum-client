@@ -13,12 +13,15 @@ import best.spectrum.client.module.impl.client.modules.ClickGUI;
 import best.spectrum.client.module.input.Keybind;
 import best.spectrum.client.module.setting.Setting;
 import best.spectrum.client.module.setting.SettingGroup;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 final class ModuleProfileCodec {
     private final ModuleManager modules;
@@ -27,11 +30,12 @@ final class ModuleProfileCodec {
         this.modules = modules;
     }
 
-    Profile decode(JsonObject encoded) {
+    Profile decode(JsonObject encoded, boolean restoreClones) {
         final List<State> states = new ArrayList<>();
+        final Map<CloneId, JsonObject> entries = new HashMap<>();
         boolean malformed = false;
         for (final Module module : modules.modules()) {
-            if (module instanceof ClickGUI) {
+            if (module instanceof ClickGUI || module.isClone()) {
                 continue;
             }
             final State state = decodeModule(module, encoded.get(module.id()));
@@ -39,7 +43,51 @@ final class ModuleProfileCodec {
             states.add(state);
         }
 
-        return new Profile(states, malformed);
+        final JsonElement encodedClones = encoded.get("clones");
+        if (encodedClones instanceof JsonArray clones) {
+            for (final JsonElement encodedClone : clones) {
+                final JsonObject entry = objectOrEmpty(encodedClone);
+                final Module original = readCloneSource(entry.get("source"));
+                final int number = readCloneNumber(entry.get("number"));
+                if (original == null || number < 1
+                        || entries.putIfAbsent(new CloneId(original, number), entry) != null) {
+                    malformed = true;
+                    continue;
+                }
+
+                final Module module = restoreClones ? modules.createClone(original, number) : original;
+                final State state = decodeModule(module, entry);
+                malformed |= state.malformed();
+                if (restoreClones) {
+                    states.add(state);
+                }
+            }
+        } else if (encodedClones != null) {
+            malformed = true;
+        }
+
+        return new Profile(states, entries, malformed);
+    }
+
+    private Module readCloneSource(JsonElement encoded) {
+        if (encoded instanceof JsonPrimitive value && value.isString()) {
+            final Module module = modules.find(value.getAsString()).orElse(null);
+            if (module != null && !module.isClone() && modules.canClone(module)) {
+                return module;
+            }
+        }
+        return null;
+    }
+
+    private static int readCloneNumber(JsonElement encoded) {
+        if (encoded instanceof JsonPrimitive value && value.isNumber()) {
+            try {
+                return value.getAsBigDecimal().intValueExact();
+            } catch (NumberFormatException | ArithmeticException invalid) {
+                return 0;
+            }
+        }
+        return 0;
     }
 
     private static State decodeModule(Module module, JsonElement encoded) {
@@ -79,20 +127,38 @@ final class ModuleProfileCodec {
         return new SettingsJsonCodec.Decoded<>(updates, malformed);
     }
 
-    void encode(JsonObject target) {
+    static void copySettings(Module source, Module clone) {
+        decodeSettings(clone, encodeSettings(source)).value().forEach(Runnable::run);
+    }
+
+    void encode(JsonObject target, Profile previous) {
         final JsonObject encoded = new JsonObject();
+        final JsonArray clones = new JsonArray();
         for (final Module module : modules.modules()) {
             if (module instanceof ClickGUI) {
                 continue;
             }
             final JsonObject entry = new JsonObject();
+            if (module.isClone()) {
+                entry.addProperty("source", module.original().id());
+                entry.addProperty("number", module.cloneNumber());
+            }
             if (module.isToggleable()) {
                 entry.addProperty("enabled", module.isEnabled());
                 entry.add("keybind", SettingsJsonCodec.encode(module.keybindSetting()));
             }
             entry.add("settings", encodeSettings(module));
-            encoded.add(module.id(), entry);
+            if (module.isClone()) {
+                // Match by identity so unknown settings survive clone reordering and removal.
+                final CloneId id = new CloneId(module.original(), module.cloneNumber());
+                final JsonObject existing = previous.clones().getOrDefault(id, new JsonObject());
+                JsonFile.mergeChanges(existing, entry);
+                clones.add(existing);
+            } else {
+                encoded.add(module.id(), entry);
+            }
         }
+        encoded.add("clones", clones);
         JsonFile.mergeChanges(target, encoded);
     }
 
@@ -110,9 +176,12 @@ final class ModuleProfileCodec {
         return encoded instanceof JsonObject object ? object : new JsonObject();
     }
 
-    record Profile(List<State> states, boolean malformed) {
+    record Profile(List<State> states, Map<CloneId, JsonObject> clones, boolean malformed) {
     }
 
     record State(Module module, boolean enabled, Keybind bind, List<Runnable> settings, boolean malformed) {
+    }
+
+    private record CloneId(Module source, int number) {
     }
 }
