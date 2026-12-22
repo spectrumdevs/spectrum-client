@@ -12,7 +12,6 @@ import best.spectrum.client.config.ConfigManager;
 import best.spectrum.client.event.EventManager;
 import best.spectrum.client.module.impl.client.ClientRegistry;
 import best.spectrum.client.module.impl.combat.CombatRegistry;
-import best.spectrum.client.module.impl.exploit.ExploitRegistry;
 import best.spectrum.client.module.impl.misc.MiscRegistry;
 import best.spectrum.client.module.impl.movement.MovementRegistry;
 import best.spectrum.client.module.impl.player.PlayerRegistry;
@@ -79,7 +78,7 @@ public final class ModuleManager {
     public static synchronized ModuleManager registerModules() {
         if (instance == null) {
             instance = new ModuleManager(new CombatRegistry(), new MovementRegistry(), new PlayerRegistry(),
-                    new RenderRegistry(), new ExploitRegistry(), new MiscRegistry(), new ClientRegistry());
+                    new RenderRegistry(), new MiscRegistry(), new ClientRegistry());
         }
         return instance;
     }

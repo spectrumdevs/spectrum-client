@@ -5,11 +5,11 @@
  * SPDX-License-Identifier: CC-BY-NC-SA-4.0
  */
 
-package best.spectrum.client.module.impl.exploit.modules.disabler.modes;
+package best.spectrum.client.module.impl.misc.modules.disabler.modes;
 
 import best.spectrum.client.event.IncomingPlayerTeleportEvent;
 import best.spectrum.client.mixin.MultiPlayerGameModeInvoker;
-import best.spectrum.client.module.impl.exploit.modules.disabler.ViaProtocol;
+import best.spectrum.client.module.impl.misc.modules.disabler.ViaProtocol;
 import best.spectrum.client.module.setting.BooleanSetting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;

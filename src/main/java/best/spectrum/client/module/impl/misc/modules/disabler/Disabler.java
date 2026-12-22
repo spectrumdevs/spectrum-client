@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: CC-BY-NC-SA-4.0
  */
 
-package best.spectrum.client.module.impl.exploit.modules.disabler;
+package best.spectrum.client.module.impl.misc.modules.disabler;
 
 import best.spectrum.client.event.IncomingPlayerTeleportEvent;
 import best.spectrum.client.event.MovementPacketSentEvent;
@@ -13,7 +13,7 @@ import best.spectrum.client.event.Subscribe;
 import best.spectrum.client.event.TickEvent;
 import best.spectrum.client.event.WorldChangeEvent;
 import best.spectrum.client.module.Module;
-import best.spectrum.client.module.impl.exploit.modules.disabler.modes.GrimDisabler;
+import best.spectrum.client.module.impl.misc.modules.disabler.modes.GrimDisabler;
 import best.spectrum.client.module.setting.BooleanSetting;
 import best.spectrum.client.module.setting.EnumSetting;
 import best.spectrum.client.module.setting.SettingGroup;

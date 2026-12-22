@@ -12,7 +12,6 @@ public enum ModuleCategory {
     MOVEMENT,
     PLAYER,
     RENDER,
-    EXPLOIT,
     MISC,
     CLIENT,
     CLONE

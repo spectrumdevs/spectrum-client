@@ -9,9 +9,12 @@ package best.spectrum.client.module.impl.misc;
 
 import best.spectrum.client.module.ModuleCategory;
 import best.spectrum.client.module.ModuleRegistry;
+import best.spectrum.client.module.impl.misc.modules.disabler.Disabler;
 
 public final class MiscRegistry extends ModuleRegistry {
     public MiscRegistry() {
         super(ModuleCategory.MISC);
+
+        register(Disabler::new);
     }
 }
