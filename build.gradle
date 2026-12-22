@@ -14,11 +14,23 @@ repositories {
     }
 }
 
+configurations {
+    devAuthMod {
+        canBeConsumed = false
+        transitive = false
+    }
+    developmentMods {
+        extendsFrom devAuthMod
+        canBeConsumed = false
+        transitive = false
+    }
+}
+
 dependencies {
     minecraft "com.mojang:minecraft:${minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${loader_version}"
-    localRuntime "me.djtheredstoner:DevAuth-fabric:${devauth_version}"
-    localRuntime "com.viaversion:viafabricplus:${viafabricplus_version}"
+    devAuthMod "me.djtheredstoner:DevAuth-fabric:${devauth_version}"
+    developmentMods "com.viaversion:viafabricplus:${viafabricplus_version}"
     compileOnly "com.viaversion:viafabricplus-api:${viafabricplus_version}"
 }
 
@@ -26,6 +38,20 @@ loom {
     accessWidenerPath = file('src/main/resources/spectrum.classtweaker')
     runs {
         client {
+            mods.from(configurations.developmentMods)
+            systemProperties.put('devauth.enabled', 'true')
+            systemProperties.put('devauth.account', 'main')
+        }
+        devMinimal {
+            client()
+            runDirectory.set(file('run/minimal'))
+            generateRunConfig.set(false)
+        }
+        devAuthMinimal {
+            client()
+            runDirectory.set(file('run/minimal'))
+            generateRunConfig.set(false)
+            mods.from(configurations.devAuthMod)
             systemProperties.put('devauth.enabled', 'true')
             systemProperties.put('devauth.account', 'main')
         }
