@@ -25,6 +25,7 @@ import best.spectrum.client.module.setting.RangeSetting;
 import best.spectrum.client.module.setting.RegistryMultiSelectSetting;
 import best.spectrum.client.module.setting.RegistrySetting;
 import best.spectrum.client.module.setting.Setting;
+import best.spectrum.client.module.setting.SettingGroup;
 import best.spectrum.client.module.setting.TextSetting;
 import best.spectrum.client.util.ChatFormatter;
 import best.spectrum.client.util.color.Rgba;
@@ -52,8 +53,9 @@ public final class SettingsCommand implements ClientCommand {
                 .suggests((context, builder) -> SuggestionContext.suggest(
                         ModuleManager.getInstance().modules().stream().map(Module::id), builder))
                 .then(RequiredArgumentBuilder.<SuggestionContext, String>argument("setting", StringArgumentType.word())
-                        .suggests((context, builder) -> SuggestionContext.suggest(settings(module(context.getArgument("module", String.class)))
-                                .map(Setting::id), builder))
+                        .suggests((context, builder) -> SuggestionContext.suggest(groups(module(context.getArgument("module", String.class)))
+                                .filter(SettingGroup::isVisible).flatMap(group -> group.settings().stream())
+                                .filter(Setting::isVisible).map(Setting::id), builder))
                         .then(RequiredArgumentBuilder.<SuggestionContext, String>argument("value", StringArgumentType.greedyString())
                                 .suggests((context, builder) -> SuggestionContext.suggest(choices(setting(
                                         module(context.getArgument("module", String.class)), context.getArgument("setting", String.class))), builder))
@@ -65,12 +67,13 @@ public final class SettingsCommand implements ClientCommand {
         return ModuleManager.getInstance().find(id).orElse(null);
     }
 
-    private static Stream<Setting<?>> settings(Module module) {
-        return module == null ? Stream.empty() : module.groups().stream().flatMap(group -> group.settings().stream());
+    private static Stream<SettingGroup> groups(Module module) {
+        return module == null ? Stream.empty() : module.groups().stream();
     }
 
     private static Setting<?> setting(Module module, String id) {
-        return settings(module).filter(value -> value.id().equals(id)).findFirst().orElse(null);
+        return groups(module).flatMap(group -> group.settings().stream())
+                .filter(value -> value.id().equals(id)).findFirst().orElse(null);
     }
 
     private static int update(String moduleId, String settingId, String value) {
@@ -95,7 +98,8 @@ public final class SettingsCommand implements ClientCommand {
             ChatFormatter.error("Invalid value for " + settingId + ": " + value + "." + format);
             return 0;
         }
-        ChatFormatter.success("Set " + module.name() + " " + setting.displayName() + " to " + value + ".");
+        final String applied = setting instanceof DoubleSetting ? setting.get().toString() : value;
+        ChatFormatter.success("Set " + module.name() + " " + setting.displayName() + " to " + applied + ".");
         ConfigManager.getInstance().saveAfterSettingChange(module);
         return 1;
     }
@@ -130,7 +134,9 @@ public final class SettingsCommand implements ClientCommand {
     }
 
     private static <E extends Enum<E>> E enumValue(List<E> choices, String input) {
-        return choices.stream().filter(value -> value.name().equalsIgnoreCase(input.trim())).findFirst()
+        final String choice = input.trim();
+        return choices.stream().filter(value -> value.name().equalsIgnoreCase(choice)
+                        || value.toString().equalsIgnoreCase(choice)).findFirst()
                 .orElseThrow(IllegalArgumentException::new);
     }
 
