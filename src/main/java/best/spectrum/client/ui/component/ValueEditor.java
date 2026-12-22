@@ -37,11 +37,7 @@ public final class ValueEditor {
     private float height;
 
     public ValueEditor(Supplier<String> current, Consumer<String> apply) {
-        this(current, apply, draft -> {});
-    }
-
-    public ValueEditor(Supplier<String> current, Consumer<String> apply, Consumer<String> preview) {
-        this(current, apply, preview, current);
+        this(current, apply, draft -> {}, current);
     }
 
     public ValueEditor(Supplier<String> current, Consumer<String> apply, Consumer<String> preview,
@@ -107,36 +103,11 @@ public final class ValueEditor {
         return true;
     }
 
-    public boolean keyPressed(SettingControl.Context context, SettingControl owner, int key, int modifiers,
-                              boolean repeat) {
-        return keyPressed(context, owner, key, modifiers, repeat, true);
-    }
-
-    public boolean keyPressed(SettingControl.Context context, SettingControl owner, int key, int modifiers,
-                              boolean repeat, boolean clearFocus) {
-        if (!editing()) return false;
-        if (handleEditCommand(context, owner, key, clearFocus)) return true;
-        if (key == InputConstants.KEY_TAB) return false;
-        String oldDraft = buffer.value();
-        buffer.keyPressed(context, key, modifiers);
-        changed(oldDraft);
-        return true;
-    }
-
     public boolean keyPressed(SettingControl.Context context, SettingControl owner, KeyEvent event,
                               boolean clearFocus) {
-        if (!editing()) return false;
-        if (handleEditCommand(context, owner, event.key(), clearFocus)) return true;
-        if (event.key() == InputConstants.KEY_TAB) return false;
-        String oldDraft = buffer.value();
-        buffer.keyPressed(context, event);
-        changed(oldDraft);
-        return true;
-    }
-
-    private boolean handleEditCommand(SettingControl.Context context, SettingControl owner, int key,
-                                      boolean clearFocus) {
-        if (key == InputConstants.KEY_ESCAPE) {
+        if (!editing() || event.isCycleFocus()) return false;
+        if (event.isConfirmation() && (buffer.composing() || !apply(context))) return true;
+        if (event.isEscape() || event.isConfirmation()) {
             releaseDrag(context);
             cancel();
             if (clearFocus) {
@@ -144,17 +115,10 @@ public final class ValueEditor {
             }
             return true;
         }
-        if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
-            if (!buffer.composing() && apply(context)) {
-                releaseDrag(context);
-                cancel();
-                if (clearFocus) {
-                    context.clearFocus(owner);
-                }
-            }
-            return true;
-        }
-        return false;
+        final String oldDraft = buffer.value();
+        buffer.keyPressed(context, event);
+        changed(oldDraft);
+        return true;
     }
 
     public boolean charTyped(String input) {
@@ -221,17 +185,7 @@ public final class ValueEditor {
     }
 
     public void draw(GuiCanvas paint, float x, float y, float width, float height, boolean hovered) {
-        draw(paint, x, y, width, height, hovered, true);
-    }
-
-    public void draw(GuiCanvas paint, float x, float y, float width, float height,
-                     boolean hovered, boolean framed) {
-        draw(paint, x, y, width, height, hovered, framed, null);
-    }
-
-    public void draw(GuiCanvas paint, float x, float y, float width, float height,
-                     boolean hovered, boolean framed, String caption) {
-        draw(paint, x, y, width, height, hovered, framed, caption, false);
+        draw(paint, x, y, width, height, hovered, true, null, false);
     }
 
     public void draw(GuiCanvas paint, float x, float y, float width, float height,

@@ -50,11 +50,8 @@ import static com.mojang.blaze3d.platform.InputConstants.KEY_DOWN;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_LEFT;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_LSHIFT;
-import static com.mojang.blaze3d.platform.InputConstants.KEY_NUMPADENTER;
-import static com.mojang.blaze3d.platform.InputConstants.KEY_RETURN;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_RIGHT;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_RSHIFT;
-import static com.mojang.blaze3d.platform.InputConstants.KEY_SPACE;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_TAB;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_UP;
 import static com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT;
@@ -76,6 +73,7 @@ public final class ClickGuiOverlay {
     private final SearchBar search = new SearchBar();
     private final SettingControl.Context context = new ControlContext();
 
+    private int shiftOpener = -1;
     private GuiViewport viewport;
     private double scalePercent;
     private float boardWidth;
@@ -125,6 +123,7 @@ public final class ClickGuiOverlay {
 
     public void opened() {
         active = true;
+        shiftOpener = -1;
         modifiers = 0;
         animations.clear();
         animations.beginFrame(config.clickGuiSettings().animationsEnabled());
@@ -151,6 +150,7 @@ public final class ClickGuiOverlay {
     }
 
     public void focusLost() {
+        shiftOpener = -1;
         context.focus(null);
         cancelPointer();
         keyboardFocus = null;
@@ -192,6 +192,7 @@ public final class ClickGuiOverlay {
     }
 
     public void mousePressed(double x, double y, int button, int modifiers, boolean opener) {
+        shiftOpener = -1;
         this.modifiers = modifiers;
         pointerButton = button;
         updatePointer(x, y);
@@ -391,10 +392,22 @@ public final class ClickGuiOverlay {
         modifiers = event.modifiers();
         layout(currentViewport());
         removeHiddenFocus();
-        int key = event.key();
+        final int key = event.key();
+        if (!event.repeat()) {
+            shiftOpener = -1;
+        }
         if (composing && (key == KEY_ESCAPE || key == KEY_TAB)) {
             if (key == KEY_ESCAPE) {
                 clearComposition();
+            }
+            return;
+        }
+
+        // Right Shift is the default opener. Wait for release so it also works in a chord.
+        if (opener && (key == KEY_LSHIFT || key == KEY_RSHIFT) && !ownsOpener()
+                && !searchOpen) {
+            if (panelDrag == null && scrollDrag == null && pressedTarget == null) {
+                shiftOpener = key;
             }
             return;
         }
@@ -427,14 +440,19 @@ public final class ClickGuiOverlay {
             return;
         }
         if (key == KEY_TAB) {
-            moveKeyboardFocus((modifiers & InputConstants.MOD_SHIFT) != 0);
+            moveKeyboardFocus(event.hasShiftDown());
         } else if (focus == null && keyboardFocus != null) {
-            invokeKeyboardFocus(key, event.repeat());
+            invokeKeyboardFocus(event);
         }
     }
 
     public void keyReleased(KeyEvent event) {
         modifiers = event.modifiers();
+        if (event.key() == shiftOpener) {
+            shiftOpener = -1;
+            ClickGuiController.close();
+            return;
+        }
         if (focus != null) {
             SettingControl owner = focus;
             dispatch(owner, () -> owner.keyReleased(context, event));
@@ -503,8 +521,9 @@ public final class ClickGuiOverlay {
         return active && focus != null ? focus.imeBounds() : null;
     }
 
-    private void invokeKeyboardFocus(int key, boolean repeat) {
-        final boolean activation = !repeat && (key == KEY_SPACE || key == KEY_RETURN || key == KEY_NUMPADENTER);
+    private void invokeKeyboardFocus(KeyEvent event) {
+        final int key = event.key();
+        final boolean activation = !event.repeat() && event.isSelection();
         final boolean horizontal = key == KEY_LEFT || key == KEY_RIGHT;
         if (!activation && !horizontal) return;
 

@@ -11,6 +11,7 @@ import best.spectrum.client.module.setting.BooleanSetting;
 import best.spectrum.client.util.animation.AnimationManager.Motion;
 import best.spectrum.client.util.render.GuiCanvas;
 import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.input.KeyEvent;
 
 final class Checkbox extends SettingControl {
     private final BooleanSetting value;
@@ -42,9 +43,9 @@ final class Checkbox extends SettingControl {
     }
 
     @Override
-    public boolean keyPressed(Context context, int key, int modifiers, boolean repeat) {
-        if (key != InputConstants.KEY_SPACE) return false;
-        if (!repeat) {
+    public boolean keyPressed(Context context, KeyEvent event) {
+        if (event.key() != InputConstants.KEY_SPACE) return false;
+        if (!event.repeat()) {
             toggle(context);
         }
         return true;

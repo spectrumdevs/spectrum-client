@@ -11,6 +11,7 @@ import best.spectrum.client.module.setting.ColorSetting;
 import best.spectrum.client.util.color.Rgba;
 import best.spectrum.client.util.render.GuiCanvas;
 import best.spectrum.client.util.render.font.FontRenderer;
+import net.minecraft.client.input.KeyEvent;
 
 import java.util.EnumMap;
 
@@ -22,15 +23,10 @@ import static com.mojang.blaze3d.platform.InputConstants.KEY_END;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_HOME;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_LEFT;
-import static com.mojang.blaze3d.platform.InputConstants.KEY_NUMPADENTER;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_PAGEDOWN;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_PAGEUP;
-import static com.mojang.blaze3d.platform.InputConstants.KEY_RETURN;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_RIGHT;
-import static com.mojang.blaze3d.platform.InputConstants.KEY_SPACE;
-import static com.mojang.blaze3d.platform.InputConstants.KEY_TAB;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_UP;
-import static com.mojang.blaze3d.platform.InputConstants.MOD_SHIFT;
 import static com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT;
 import static com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT;
 
@@ -355,17 +351,18 @@ final class ColorPicker extends SettingControl {
     }
 
     @Override
-    public boolean keyPressed(Context context, int key, int modifiers, boolean repeat) {
+    public boolean keyPressed(Context context, KeyEvent event) {
+        final int key = event.key();
         if (dragging != null) {
             if (key == KEY_ESCAPE) {
                 stopDrag(context);
             }
             return true;
         }
-        if (key == KEY_TAB) return tab(context, (modifiers & MOD_SHIFT) != 0);
+        if (event.isCycleFocus()) return tab(context, event.hasShiftDown());
         if (editing != null) {
-            ValueEditor editor = editors.get(editing);
-            boolean handled = editor.keyPressed(context, this, key, modifiers, repeat, false);
+            final ValueEditor editor = editors.get(editing);
+            final boolean handled = editor.keyPressed(context, this, event, false);
             if (!editor.editing()) {
                 focusedPart = switch (editing) {
                     case HEX -> Part.DISCLOSURE;
@@ -378,24 +375,24 @@ final class ColorPicker extends SettingControl {
         }
 
         syncColor();
-        boolean activate = key == KEY_RETURN || key == KEY_NUMPADENTER || key == KEY_SPACE;
+        final boolean activate = event.isSelection();
         if (focusedPart == Part.DISCLOSURE) {
             if (!activate && key != KEY_LEFT && key != KEY_RIGHT) return false;
-            if (!repeat) {
+            if (!event.repeat()) {
                 expanded = activate ? !expanded : key == KEY_RIGHT;
             }
             return true;
         }
         if (!expanded) return false;
         if (activate && focusedPart != Part.PLANE) {
-            if (!repeat) {
-                Part editor = focusedPart == Part.HUE ? Part.DEGREES : VALUES[focusedPart.channel];
+            if (!event.repeat()) {
+                final Part editor = focusedPart == Part.HUE ? Part.DEGREES : VALUES[focusedPart.channel];
                 beginDraft(context, editor, true);
             }
             return true;
         }
 
-        ColorPickerValue next = focusedPart == Part.PLANE ? adjustPlane(key, modifiers) : adjustSlider(key);
+        final ColorPickerValue next = focusedPart == Part.PLANE ? adjustPlane(event) : adjustSlider(key);
         if (next == null) return false;
         if (color.isValid(next.rgba()) && setCommitted(next)) {
             context.commit();
@@ -538,11 +535,11 @@ final class ColorPicker extends SettingControl {
         return Math.clamp((position - start) / Math.max(length, 1), 0, 1);
     }
 
-    private ColorPickerValue adjustPlane(int key, int modifiers) {
-        double step = (modifiers & MOD_SHIFT) != 0 ? 0.1 : 0.01;
+    private ColorPickerValue adjustPlane(KeyEvent event) {
+        final double step = event.hasShiftDown() ? 0.1 : 0.01;
         double saturation = committed.saturation();
         double brightness = committed.brightness();
-        switch (key) {
+        switch (event.key()) {
             case KEY_LEFT -> saturation -= step;
             case KEY_RIGHT -> saturation += step;
             case KEY_UP -> brightness += step;

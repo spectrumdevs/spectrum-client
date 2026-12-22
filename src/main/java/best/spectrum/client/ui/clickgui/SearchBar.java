@@ -131,14 +131,11 @@ final class SearchBar extends SettingControl {
 
     @Override
     public boolean keyPressed(Context context, KeyEvent event) {
-        if (event.key() == InputConstants.KEY_ESCAPE && query.composing()) {
+        if (event.isEscape() && query.composing()) {
             query.clearPreedit();
             return true;
         }
-        if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
-            return true;
-        }
-        return query.keyPressed(context, event);
+        return event.isConfirmation() || query.keyPressed(context, event);
     }
 
     @Override

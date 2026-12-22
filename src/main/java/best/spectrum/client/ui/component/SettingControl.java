@@ -122,18 +122,10 @@ public abstract class SettingControl {
     }
 
     public boolean keyPressed(Context context, KeyEvent event) {
-        return keyPressed(context, event.key(), event.modifiers(), event.repeat());
-    }
-
-    public boolean keyPressed(Context context, int key, int modifiers, boolean repeat) {
         return false;
     }
 
     public boolean keyReleased(Context context, KeyEvent event) {
-        return keyReleased(context, event.key(), event.modifiers());
-    }
-
-    public boolean keyReleased(Context context, int key, int modifiers) {
         return false;
     }
 

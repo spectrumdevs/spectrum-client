@@ -117,30 +117,10 @@ public final class TextBuffer {
             insert(context.clipboard());
             return true;
         }
-        return navigate(event.key(), event.modifiers());
-    }
 
-    public boolean keyPressed(SettingControl.Context context, int key, int modifiers) {
-        if (composing()) return false;
-        if ((modifiers & InputQuirks.EDIT_SHORTCUT_KEY_MODIFIER) != 0
-                && (modifiers & (InputConstants.MOD_SHIFT | InputConstants.MOD_ALT)) == 0) {
-            switch (key) {
-                case InputConstants.KEY_A -> selectAll();
-                case InputConstants.KEY_C -> copy(context, false);
-                case InputConstants.KEY_X -> copy(context, true);
-                case InputConstants.KEY_V -> insert(context.clipboard());
-                default -> { return navigate(key, modifiers); }
-            }
-            return true;
-        }
-        return navigate(key, modifiers);
-    }
-
-    private boolean navigate(int key, int modifiers) {
-        boolean extend = (modifiers & InputConstants.MOD_SHIFT) != 0;
-        boolean word = (modifiers & (InputQuirks.REPLACE_CTRL_KEY_WITH_CMD_KEY
-                ? InputConstants.MOD_ALT : InputConstants.MOD_CONTROL)) != 0;
-        switch (key) {
+        final boolean extend = event.hasShiftDown();
+        final boolean word = InputQuirks.REPLACE_CTRL_KEY_WITH_CMD_KEY ? event.hasAltDown() : event.hasControlDown();
+        switch (event.key()) {
             case InputConstants.KEY_HOME -> moveTo(0, extend);
             case InputConstants.KEY_END -> moveTo(value.length(), extend);
             case InputConstants.KEY_LEFT -> moveTo(direction(false, extend, word), extend);

@@ -13,6 +13,7 @@ import best.spectrum.client.util.animation.AnimationManager.Motion;
 import best.spectrum.client.util.render.GuiCanvas;
 import best.spectrum.client.util.render.font.FontRenderer;
 import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.input.KeyEvent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -173,11 +174,12 @@ final class KeybindControl extends SettingControl {
     }
 
     @Override
-    public boolean keyPressed(Context context, int key, int modifiers, boolean repeat) {
+    public boolean keyPressed(Context context, KeyEvent event) {
+        final int key = event.key();
         if (!listening) {
             if (key != InputConstants.KEY_SPACE && key != InputConstants.KEY_RETURN
                     && key != InputConstants.KEY_NUMPADENTER) return false;
-            if (!repeat) {
+            if (!event.repeat()) {
                 listening = true;
             }
             return true;
@@ -186,7 +188,7 @@ final class KeybindControl extends SettingControl {
             cancel(context);
             return false;
         }
-        if (repeat) return true;
+        if (event.repeat()) return true;
         switch (key) {
             case InputConstants.KEY_ESCAPE -> cancel(context);
             case InputConstants.KEY_BACKSPACE, InputConstants.KEY_DELETE -> finish(context, Keybind.UNBOUND);
@@ -196,7 +198,7 @@ final class KeybindControl extends SettingControl {
                         modifierKey = key;
                     } else {
                         candidate = key;
-                        candidateModifiers = modifiers & MODIFIERS;
+                        candidateModifiers = event.modifiers() & MODIFIERS;
                     }
                 }
             }
@@ -205,10 +207,11 @@ final class KeybindControl extends SettingControl {
     }
 
     @Override
-    public boolean keyReleased(Context context, int key, int modifiers) {
+    public boolean keyReleased(Context context, KeyEvent event) {
+        final int key = event.key();
         if (!listening) return false;
         if (key == candidate || (candidate == NONE && key == modifierKey)) {
-            int chord = key == candidate ? candidateModifiers : modifiers & MODIFIERS & ~ownModifier(key);
+            int chord = key == candidate ? candidateModifiers : event.modifiers() & MODIFIERS & ~ownModifier(key);
             InputConstants.Key input = InputConstants.Type.KEYBOARD.getOrCreate(key);
             if (!InputConstants.UNKNOWN.equals(input)) {
                 finish(context, new Keybind(input, chord));

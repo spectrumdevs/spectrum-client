@@ -212,25 +212,13 @@ abstract class SliderControl<T extends Number & Comparable<T>> extends SettingCo
     }
 
     @Override
-    public boolean keyPressed(Context context, int key, int modifiers, boolean repeat) {
-        ValueEditor active = activeEditor();
-        if (active != null && repeat && isEnter(key)) return true;
-        if (active != null && active.keyPressed(context, this, key, modifiers, repeat, false)) return true;
-        return handleKey(context, key, modifiers, repeat, active);
-    }
-
-    @Override
     public boolean keyPressed(Context context, KeyEvent event) {
-        ValueEditor active = activeEditor();
-        if (active != null && event.repeat() && isEnter(event.key())) return true;
+        final ValueEditor active = activeEditor();
+        if (active != null && event.repeat() && event.isConfirmation()) return true;
         if (active != null && active.keyPressed(context, this, event, false)) return true;
-        return handleKey(context, event.key(), event.modifiers(), event.repeat(), active);
-    }
 
-    private boolean handleKey(Context context, int key, int modifiers, boolean repeat, ValueEditor active) {
-        if (key == InputConstants.KEY_TAB && upperEditor != null) {
-            boolean backward = (modifiers & InputConstants.MOD_SHIFT) != 0;
-            Endpoint next = backward ? Endpoint.LOWER : Endpoint.UPPER;
+        if (event.isCycleFocus() && upperEditor != null) {
+            final Endpoint next = event.hasShiftDown() ? Endpoint.LOWER : Endpoint.UPPER;
             if (next != focusedEndpoint) {
                 if (active != null) {
                     active.blur(context);
@@ -241,14 +229,14 @@ abstract class SliderControl<T extends Number & Comparable<T>> extends SettingCo
             }
         }
         if (active != null) return false;
-        if (dragging && key == InputConstants.KEY_ESCAPE) {
+        if (dragging && event.isEscape()) {
             endDrag(context);
             return true;
         }
         if (dragging) return false;
-        switch (key) {
+        switch (event.key()) {
             case InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> {
-                if (!repeat) {
+                if (!event.repeat()) {
                     beginEditor(context, focusedEndpoint);
                 }
                 return true;
@@ -258,10 +246,6 @@ abstract class SliderControl<T extends Number & Comparable<T>> extends SettingCo
             default -> { return false; }
         }
         return true;
-    }
-
-    private static boolean isEnter(int key) {
-        return key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER;
     }
 
     @Override

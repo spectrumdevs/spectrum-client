@@ -17,6 +17,7 @@ import best.spectrum.client.util.animation.AnimationManager.Motion;
 import best.spectrum.client.util.render.GuiCanvas;
 import best.spectrum.client.util.render.font.FontRenderer;
 import best.spectrum.client.util.render.font.FontRenderer.Weight;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.core.Registry;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
@@ -33,12 +34,9 @@ import static com.mojang.blaze3d.platform.InputConstants.KEY_END;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_HOME;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_LEFT;
-import static com.mojang.blaze3d.platform.InputConstants.KEY_NUMPADENTER;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_PAGEDOWN;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_PAGEUP;
-import static com.mojang.blaze3d.platform.InputConstants.KEY_RETURN;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_RIGHT;
-import static com.mojang.blaze3d.platform.InputConstants.KEY_SPACE;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_TAB;
 import static com.mojang.blaze3d.platform.InputConstants.KEY_UP;
 import static com.mojang.blaze3d.platform.InputConstants.MOD_ALT;
@@ -424,33 +422,32 @@ public final class Dropdown<T> extends SettingControl {
     }
 
     @Override
-    public boolean keyPressed(Context context, int key, int modifiers, boolean repeat) {
-        int shortcuts = modifiers & (MOD_CONTROL | MOD_ALT | MOD_SUPER | MOD_SHIFT);
-        boolean activate = key == KEY_RETURN || key == KEY_NUMPADENTER || key == KEY_SPACE;
+    public boolean keyPressed(Context context, KeyEvent event) {
+        final int key = event.key();
+        final int shortcuts = event.modifiers() & (MOD_CONTROL | MOD_ALT | MOD_SUPER | MOD_SHIFT);
         if (focus == Focus.FILTER && filter.composing()) {
-            return key == KEY_ESCAPE || key == KEY_TAB || activate
-                    || filter.keyPressed(context, key, modifiers);
+            return key == KEY_ESCAPE || key == KEY_TAB || event.isSelection();
         }
         if (key == KEY_ESCAPE && expanded) {
             toggle();
             return true;
         }
         if (key == KEY_TAB && expanded) {
-            return traverse((modifiers & MOD_SHIFT) != 0);
+            return traverse(event.hasShiftDown());
         }
         if (focus == Focus.FILTER) {
             if (key == KEY_DOWN && shortcuts == 0 && !matches.isEmpty()) {
                 focusOptions();
                 return true;
             }
-            boolean handled = filter.keyPressed(context, key, modifiers);
+            final boolean handled = filter.keyPressed(context, event);
             if (handled) {
                 filterChanged();
             }
             return handled;
         }
-        if (activate) {
-            if (!repeat) {
+        if (event.isSelection()) {
+            if (!event.repeat()) {
                 switch (focus) {
                     case TRIGGER -> toggle();
                     case OPTION -> choose(context, activeRow, true);
