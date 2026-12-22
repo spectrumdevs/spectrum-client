@@ -11,9 +11,11 @@ import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.SendMovementPacketsEvent;
 import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.impl.movement.modules.Flight;
+import best.spectrum.client.module.impl.player.modules.NoSlow;
 import best.spectrum.client.util.rotation.Rotation;
 import best.spectrum.client.util.rotation.RotationManager;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.Minecraft;
@@ -22,6 +24,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -128,6 +131,32 @@ abstract class LocalPlayerMixin {
             original.call(connection, event.replacement());
         }
         EventManager.getInstance().post(new SendMovementPacketsEvent.Post(player));
+    }
+
+    @ModifyReturnValue(method = "itemUseSpeedMultiplier", at = @At("RETURN"))
+    private float spectrum$itemUseSpeed(float multiplier) {
+        return multiplier < 1F && spectrum$noSlow() != null ? 1F : multiplier;
+    }
+
+    @ModifyReturnValue(method = "isSlowDueToUsingItem", at = @At("RETURN"))
+    private boolean spectrum$itemPreventsSprinting(boolean slow) {
+        final NoSlow noSlow = spectrum$noSlow();
+        return noSlow != null ? !noSlow.allowsSprinting() : slow;
+    }
+
+    // Vanilla also checks this when deciding whether to end an existing sprint.
+    @ModifyReturnValue(method = "isSprintingPossible", at = @At("RETURN"))
+    private boolean spectrum$canSprintWhileUsingItem(boolean possible) {
+        final NoSlow noSlow = spectrum$noSlow();
+        return possible && (noSlow == null || noSlow.allowsSprinting());
+    }
+
+    @Unique
+    private @Nullable NoSlow spectrum$noSlow() {
+        final LocalPlayer player = (LocalPlayer) (Object) this;
+        if (!player.isUsingItem()) return null;
+        return ModuleManager.getInstance().active(NoSlow.class)
+                .filter(noSlow -> noSlow.removesSlowdown(player.getUseItem())).orElse(null);
     }
 
     @ModifyExpressionValue(method = "aiStep", at = @At(value = "FIELD",
