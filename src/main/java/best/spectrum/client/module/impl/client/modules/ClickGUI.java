@@ -27,7 +27,8 @@ public final class ClickGUI extends Module {
             .build();
 
     public ClickGUI() {
-        super("ClickGUI", "Configure the ClickGUI", Capability.SETTINGS_ONLY);
+        super("ClickGUI", "Switch panels with Shift+Tab or Ctrl+Tab. Move focus forward with Tab or back with Ctrl+Shift+Tab.",
+                Capability.SETTINGS_ONLY);
         addGroup(SettingGroup.builder("appearance").add(scale).add(animations).build());
         addGroup(SettingGroup.builder("behavior").add(openAnywhere).build());
     }

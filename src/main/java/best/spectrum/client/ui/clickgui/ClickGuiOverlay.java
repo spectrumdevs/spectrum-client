@@ -470,7 +470,7 @@ public final class ClickGuiOverlay {
             return;
         }
 
-        if (key == KEY_TAB && event.hasControlDown()) {
+        if (PanelSwitcher.matchesShortcut(event)) {
             if (!event.repeat()) {
                 switchPanel(!editingHud);
             }
