@@ -8,6 +8,8 @@
 package best.spectrum.client.module;
 
 import best.spectrum.client.event.EventManager;
+import best.spectrum.client.module.input.Keybind;
+import com.mojang.blaze3d.platform.InputConstants;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -20,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ModuleManagerTest {
+    private static final Keybind SHORTCUT = new Keybind(InputConstants.Type.MOUSE.getOrCreate(3), 0);
     private final List<String> lifecycle = new ArrayList<>();
     private final ModuleManager manager = new ModuleManager(new Registry());
     private final Probe original = manager.find(Probe.class).orElseThrow();
@@ -85,6 +88,33 @@ class ModuleManagerTest {
         assertEquals(List.of("+probe", "-probe"), lifecycle);
         assertEquals(original, manager.active(Probe.class).orElseThrow());
         assertFalse(first.isEnabled());
+    }
+
+    @Test
+    void sharedShortcutTargetsTheEnabledMatchOrTheFirstMatchInRegistryOrder() {
+        manager.setKeybind(first, SHORTCUT);
+        manager.setKeybind(second, SHORTCUT);
+        manager.setEnabled(original, true);
+        assertEquals(List.of(first), manager.keybindTargets(SHORTCUT));
+
+        manager.setEnabled(second, true);
+        assertEquals(List.of(second), manager.keybindTargets(SHORTCUT));
+        manager.setEnabled(second, false);
+        manager.setKeybind(original, SHORTCUT);
+        assertEquals(List.of(original), manager.keybindTargets(SHORTCUT));
+    }
+
+    @Test
+    void exactChordBeatsBareFallbackEvenWhenTheBareCopyIsActive() {
+        final Keybind chord = new Keybind(SHORTCUT.key(), InputConstants.MOD_CONTROL);
+        manager.setKeybind(original, SHORTCUT);
+        manager.setEnabled(original, true);
+        assertEquals(List.of(original), manager.keybindTargets(chord));
+
+        manager.setKeybind(first, chord);
+        assertEquals(List.of(first), manager.keybindTargets(chord));
+        assertEquals(List.of(original), manager.keybindTargets(SHORTCUT));
+        assertTrue(manager.keybindTargets(Keybind.UNBOUND).isEmpty());
     }
 
     private final class Registry extends ModuleRegistry {

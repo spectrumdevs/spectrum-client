@@ -22,7 +22,6 @@ import best.spectrum.client.util.ChatFormatter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -247,25 +246,26 @@ public final class ModuleManager {
         module.setKeybind(bind);
     }
 
+    List<Module> keybindTargets(Keybind pressed) {
+        if (!pressed.isBound()) return List.of();
+
+        final Map<Module, Module> exact = new LinkedHashMap<>();
+        final Map<Module, Module> bare = new LinkedHashMap<>();
+        for (final Module module : modules) {
+            if (!module.isToggleable()) continue;
+            final Keybind bind = module.keybind();
+            if (!bind.key().equals(pressed.key())) continue;
+            final boolean exactMatch = bind.modifiers() == pressed.modifiers();
+            if (!exactMatch && bind.modifiers() != 0) continue;
+            final Map<Module, Module> matches = exactMatch ? exact : bare;
+            matches.merge(module.original(), module, (first, next) -> next.isEnabled() ? next : first);
+        }
+        return List.copyOf((exact.isEmpty() ? bare : exact).values());
+    }
+
     public void dispatchKeybind(Keybind pressed) {
-        if (!pressed.isBound()) {
-            return;
-        }
-        List<Module> exact = new ArrayList<>();
-        List<Module> bare = new ArrayList<>();
-        for (Module module : modules) {
-            if (!module.isToggleable()) {
-                continue;
-            }
-            Keybind bind = module.keybind();
-            if (bind.equals(pressed)) {
-                exact.add(module);
-            } else if (bind.modifiers() == 0 && bind.key().equals(pressed.key())) {
-                bare.add(module);
-            }
-        }
         boolean toggled = false;
-        for (Module module : exact.isEmpty() ? bare : exact) {
+        for (final Module module : keybindTargets(pressed)) {
             try {
                 toggle(module);
                 toggled = true;
