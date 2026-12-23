@@ -20,11 +20,11 @@ import net.minecraft.client.input.KeyEvent;
 import java.util.ArrayList;
 import java.util.List;
 
-final class KeybindControl extends SettingControl {
+public final class KeybindControl extends SettingControl {
     private static final String HINT = "Esc cancels · Del clears";
     private static final float HINT_HEIGHT = 13;
     private static final float HINT_SIZE = 10;
-    private static final float MAX_BUTTON_WIDTH = 106;
+    private static final float MAX_BUTTON_WIDTH = 118;
     private static final float BUTTON_PADDING = 4;
 
     private final KeybindSetting value;
@@ -43,6 +43,15 @@ final class KeybindControl extends SettingControl {
     KeybindControl(KeybindSetting value) {
         super(value);
         this.value = value;
+    }
+
+    public boolean isCapturing() {
+        return candidate != null;
+    }
+
+    public void beginCapture(Context context) {
+        context.focus(this);
+        candidate = new BindCandidate();
     }
 
     @Override
@@ -104,8 +113,12 @@ final class KeybindControl extends SettingControl {
         while (end < caption.length()) {
             int next = end + Character.charCount(caption.codePointAt(end));
             if (end > start && textWidth(caption.substring(start, next)) > available) {
-                lines.add(caption.substring(start, end));
-                start = end;
+                final int afterModifier = caption.lastIndexOf('+', end - 1) + 1;
+                final int split = afterModifier > start ? afterModifier : end;
+                lines.add(caption.substring(start, split));
+                start = split;
+                end = split;
+                continue;
             }
             end = next;
         }
@@ -143,8 +156,11 @@ final class KeybindControl extends SettingControl {
             return true;
         }
         if (button != InputConstants.MOUSE_BUTTON_LEFT || !hit(mouseX, mouseY, x, y, width, rowHeight)) return false;
-        context.focus(this);
-        candidate = candidate == null ? new BindCandidate() : null;
+        if (candidate == null) {
+            beginCapture(context);
+        } else {
+            cancel(context);
+        }
         return true;
     }
 
@@ -155,7 +171,7 @@ final class KeybindControl extends SettingControl {
             if (key != InputConstants.KEY_SPACE && key != InputConstants.KEY_RETURN
                     && key != InputConstants.KEY_NUMPADENTER) return false;
             if (!event.repeat()) {
-                candidate = new BindCandidate();
+                beginCapture(context);
             }
             return true;
         }

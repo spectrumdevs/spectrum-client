@@ -24,6 +24,7 @@ import best.spectrum.client.ui.clickgui.DropdownPanel.RowLayout;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
 import best.spectrum.client.ui.component.ActionButton;
 import best.spectrum.client.ui.component.Dropdown;
+import best.spectrum.client.ui.component.KeybindControl;
 import best.spectrum.client.ui.component.SettingControl;
 import best.spectrum.client.ui.component.SettingControl.ImeBounds;
 import best.spectrum.client.ui.component.TextBuffer;
@@ -361,7 +362,9 @@ public final class ClickGuiOverlay {
         if (row instanceof WidgetRow widgetRow) {
             editor.select(widgetRow);
         }
-        if (button == MOUSE_BUTTON_RIGHT && panel.canRevealSettings(row)) {
+        if (button == MOUSE_BUTTON_MIDDLE && row instanceof ModuleRow module && module.keybind != null) {
+            module.keybind.beginCapture(context);
+        } else if (button == MOUSE_BUTTON_RIGHT && panel.canRevealSettings(row)) {
             keyboardFocus = row;
             row.expanded = !row.expanded;
             removeHiddenFocus();
@@ -500,7 +503,7 @@ public final class ClickGuiOverlay {
             if (dispatch(owner, () -> owner.keyPressed(context, event))) {
                 if (owner == search) {
                     syncSearch();
-                } else if (focus == owner && isNavigation(key)) {
+                } else if (focus == owner && !(owner instanceof KeybindControl) && isNavigation(key)) {
                     revealFocusedControl();
                 }
                 return;
@@ -1015,7 +1018,10 @@ public final class ClickGuiOverlay {
         final Row owner = controlOwners.get(control);
         if (owner == null || !control.isVisible()) return false;
         final DropdownPanel panel = panelOf(owner);
-        return !panel.folded && panel.filteredRows.contains(owner) && owner.expanded && owner.hasOpenGroup(control);
+        if (panel.folded || !panel.filteredRows.contains(owner)) return false;
+        // Middle-click capture uses the module row itself, even with its settings collapsed.
+        if (control instanceof KeybindControl keybind && keybind.isCapturing()) return true;
+        return owner.expanded && owner.hasOpenGroup(control);
     }
 
     private void cancelPointer() {
