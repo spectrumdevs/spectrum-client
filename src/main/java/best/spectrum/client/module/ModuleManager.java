@@ -219,7 +219,7 @@ public final class ModuleManager {
     private void setEnabledAndNotify(Module module, boolean enabled) {
         if (module.isEnabled() == enabled) return;
         setEnabled(module, enabled);
-        ChatFormatter.moduleToggle(module.name(), module.isEnabled());
+        ChatFormatter.moduleToggle(module);
     }
 
     public void setEnabled(Module module, boolean enabled) {

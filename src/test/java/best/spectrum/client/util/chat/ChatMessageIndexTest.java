@@ -28,6 +28,30 @@ class ChatMessageIndexTest {
     private final ChatMessageIndex index = new ChatMessageIndex();
 
     @Test
+    void movesAFreshToggleBelowInterveningServerMessages() {
+        final GuiMessage on = message();
+        final GuiMessage first = new GuiMessage(0, Component.literal("5.19 m/s"), null,
+                GuiMessageSource.SYSTEM_SERVER, null);
+        final GuiMessage second = new GuiMessage(0, Component.literal("0.00 m/s"), null,
+                GuiMessageSource.SYSTEM_SERVER, null);
+        final List<GuiMessage> history = new ArrayList<>(List.of(second, first, on));
+        final List<Line> lines = new ArrayList<>(List.of(line(second), line(first), line(on)));
+        index.track("clutch", on, 1, 1);
+
+        assertEquals(new Location(2, 2, 1), index.remove("clutch", history, lines));
+        final GuiMessage off = message();
+        history.addFirst(off);
+        lines.addFirst(line(off));
+        index.track("clutch", off, history.size(), lines.size());
+
+        assertEquals(new Location(0, 0, 1), index.find("clutch", history, lines));
+        assertSame(off, history.getFirst());
+        assertSame(off, lines.getFirst().parent());
+        assertEquals(List.of(off, second, first), history);
+        assertEquals(List.of(line(off), line(second), line(first)), lines);
+    }
+
+    @Test
     void identicalTextDoesNotGrantOwnershipAndRestoringChatRestoresTheBinding() {
         final GuiMessage first = message();
         final GuiMessage copy = message();
