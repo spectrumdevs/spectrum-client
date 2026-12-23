@@ -30,6 +30,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -111,6 +112,21 @@ public final class PlacementManager {
                 && !player.getAbilities().flying && !player.isFallFlying()
                 && !player.isPassenger() && !player.isUsingItem() && !player.isHandsBusy()
                 && !minecraft.gameMode.isDestroying();
+    }
+
+    public static boolean canUseOffhand(LocalPlayer player) {
+        if (player.getOffhandItem().isEmpty()) return false;
+        final ItemStack main = player.getMainHandItem();
+        return main.isEmpty() || main.isItemEnabled(player.level().enabledFeatures())
+                && (player.getCooldowns().isOnCooldown(main) || passive(main));
+    }
+
+    static boolean passive(ItemStack stack) {
+        // Don't fire a projectile, use a bucket or start an item action just to discover whether it passes.
+        return (stack.getItem().getClass() == Item.class || stack.is(Items.MACE))
+                && !stack.has(DataComponents.CONSUMABLE) && !stack.has(DataComponents.EQUIPPABLE)
+                && !stack.has(DataComponents.BLOCKS_ATTACKS) && !stack.has(DataComponents.KINETIC_WEAPON)
+                && !stack.has(DataComponents.BLOCK_TRANSFORMER);
     }
 
     @Subscribe(phase = EventPhase.EARLY)
@@ -289,6 +305,9 @@ public final class PlacementManager {
 
         final Placement placement = request.placement();
         final Inventory inventory = player.getInventory();
+        // Vanilla processes number keys between planning and this click.
+        if (request.usesCurrentAim() && placement.slot() == Inventory.SLOT_OFFHAND && !canUseOffhand(player))
+            return Result.DEFERRED;
         final ItemStack stack = inventory.getItem(placement.slot());
         if (!stack.is(placement.item()) || player.getCooldowns().isOnCooldown(stack)
                 || !stack.isItemEnabled(minecraft.level.enabledFeatures())) return Result.DEFERRED;
@@ -361,6 +380,25 @@ public final class PlacementManager {
         }
 
         attemptedTick = player.tickCount;
+        if (hand == InteractionHand.OFF_HAND && request.usesCurrentAim()) {
+            // Even an empty main hand gets first use of the clicked block in Minecraft.startUseItem.
+            if (!(useHand(minecraft, InteractionHand.MAIN_HAND, hit, false) instanceof InteractionResult.Pass))
+                return false;
+        }
+        if (!(useHand(minecraft, hand, hit, request.swap() == Mode.SILENT) instanceof InteractionResult.Success))
+            return false;
+        if (expected != null) {
+            // A support can consume a successful interaction without placing the held block.
+            if (!minecraft.level.getBlockState(placement.target()).is(expected.getBlock())) return false;
+            predictions.placed(placement.target(), hit.getBlockPos());
+        }
+        return true;
+    }
+
+    private static InteractionResult useHand(Minecraft minecraft, InteractionHand hand, BlockHitResult hit,
+                                             boolean silent) {
+        final LocalPlayer player = minecraft.player;
+        final ItemStack stack = player.getItemInHand(hand);
         final SwingAnimation swing = stack.getInteractAnimation();
         final int count = stack.getCount();
         InteractionResult result = InteractionResult.PASS;
@@ -371,20 +409,15 @@ public final class PlacementManager {
         if (useItem) {
             result = minecraft.gameMode.useItem(player, hand);
         }
-        if (!(result instanceof InteractionResult.Success success)) return false;
+        if (!(result instanceof InteractionResult.Success success)) return result;
         final boolean predicted = success.swingSource() == InteractionResult.SwingSource.PREDICTED;
         if (predicted) {
             player.swing(hand, swing, false);
         }
         final boolean consumed = !stack.isEmpty() && (count != stack.getCount() || player.hasInfiniteMaterials());
-        if (request.swap() != Mode.SILENT && (useItem || predicted && consumed)) {
+        if (!silent && (useItem || predicted && consumed)) {
             player.itemUsed(hand);
         }
-        if (expected != null) {
-            // A support can consume a successful interaction without placing the held block.
-            if (!minecraft.level.getBlockState(placement.target()).is(expected.getBlock())) return false;
-            predictions.placed(placement.target(), hit.getBlockPos());
-        }
-        return true;
+        return result;
     }
 }

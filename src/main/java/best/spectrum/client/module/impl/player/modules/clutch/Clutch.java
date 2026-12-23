@@ -37,6 +37,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.FallingBlock;
@@ -44,6 +45,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
+
+import java.util.function.Predicate;
 
 public final class Clutch extends Module {
     private final BooleanSetting sneakOnly = BooleanSetting.builder("sneak-only")
@@ -123,10 +126,11 @@ public final class Clutch extends Module {
 
     private @Nullable Placement plan(LocalPlayer player) {
         final Inventory inventory = player.getInventory();
-        final int slot = HotbarManager.find(inventory, swap.get(), stack ->
+        final Predicate<ItemStack> usable = stack ->
                 catchBlock(stack.getItem(), player.level(), player.blockPosition())
                         && !player.getCooldowns().isOnCooldown(stack)
-                        && stack.isItemEnabled(player.level().enabledFeatures()), false);
+                        && stack.isItemEnabled(player.level().enabledFeatures());
+        final int slot = blockSlot(inventory, swap.get(), usable, PlacementManager.canUseOffhand(player));
         if (slot < 0) return null;
 
         final Motion motion = motion(player);
@@ -138,6 +142,13 @@ public final class Clutch extends Module {
         final BlockPos target = hit.getBlockPos().relative(hit.getDirection());
         return new Placement(target, hit.getLocation(), hit.getDirection(), inventory.getItem(slot).getItem(), slot,
                 motion.nextEye());
+    }
+
+    static int blockSlot(Inventory inventory, Mode swap, Predicate<ItemStack> usable, boolean offhand) {
+        // Try both hands in vanilla order before making an automatic hotbar selection.
+        final int held = HotbarManager.find(inventory, Mode.NONE, usable, offhand);
+        if (held >= 0 || swap == Mode.NONE) return held;
+        return HotbarManager.find(inventory, swap, usable, false);
     }
 
     private Motion motion(LocalPlayer player) {

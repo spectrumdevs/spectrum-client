@@ -8,11 +8,19 @@
 package best.spectrum.client.module.impl.player.modules.clutch;
 
 import best.spectrum.client.module.impl.player.modules.clutch.ClutchPlanner.Motion;
+import best.spectrum.client.util.inventory.HotbarManager.Mode;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponentInitializers;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.data.registries.VanillaRegistries;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityEquipment;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.CollisionGetter;
@@ -47,6 +55,28 @@ class ClutchPlannerTest {
     static void bootstrap() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+        BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(VanillaRegistries.createWorldLookup())
+                .forEach(DataComponentInitializers.PendingComponents::apply);
+    }
+
+    @Test
+    void prefersTheMainHandThenTheOffhandBeforeSwitchingSlots() {
+        final Inventory inventory = new Inventory(null, new EntityEquipment());
+        inventory.setSelectedSlot(3);
+        inventory.setItem(4, new ItemStack(Items.STONE));
+        inventory.setItem(Inventory.SLOT_OFFHAND, new ItemStack(Items.COBBLESTONE));
+        for (final Mode mode : Mode.values()) {
+            inventory.setItem(3, new ItemStack(Items.DIRT));
+            assertEquals(3, Clutch.blockSlot(inventory, mode, stack -> stack.getItem() instanceof BlockItem, true));
+
+            inventory.setItem(3, ItemStack.EMPTY);
+            assertEquals(Inventory.SLOT_OFFHAND,
+                    Clutch.blockSlot(inventory, mode, stack -> stack.getItem() instanceof BlockItem, true));
+            assertEquals(mode == Mode.NONE ? Inventory.NOT_FOUND_INDEX : 4,
+                    Clutch.blockSlot(inventory, mode, stack -> stack.getItem() instanceof BlockItem, false));
+            assertEquals(3, inventory.getSelectedSlot());
+            assertTrue(inventory.getItem(Inventory.SLOT_OFFHAND).is(Items.COBBLESTONE));
+        }
     }
 
     @Test

@@ -17,8 +17,12 @@ import best.spectrum.client.util.rotation.Rotation;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponentInitializers;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.data.registries.VanillaRegistries;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.BeforeAll;
@@ -34,6 +38,20 @@ class PlacementManagerTest {
     static void bootstrap() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+        BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(VanillaRegistries.createWorldLookup())
+                .forEach(DataComponentInitializers.PendingComponents::apply);
+    }
+
+    @Test
+    void offhandPlacementDoesNotActivateAnItemInTheMainHand() {
+        assertTrue(PlacementManager.passive(new ItemStack(Items.STICK)));
+        assertTrue(PlacementManager.passive(new ItemStack(Items.DIAMOND_SWORD)));
+        assertTrue(PlacementManager.passive(new ItemStack(Items.DIAMOND_PICKAXE)));
+        assertFalse(PlacementManager.passive(new ItemStack(Items.STONE)));
+        assertFalse(PlacementManager.passive(new ItemStack(Items.SHIELD)));
+        assertFalse(PlacementManager.passive(new ItemStack(Items.GOLDEN_APPLE)));
+        assertFalse(PlacementManager.passive(new ItemStack(Items.WATER_BUCKET)));
+        assertFalse(PlacementManager.passive(new ItemStack(Items.ENDER_PEARL)));
     }
 
     @Test
