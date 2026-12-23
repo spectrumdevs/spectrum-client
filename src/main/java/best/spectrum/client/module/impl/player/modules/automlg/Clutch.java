@@ -10,7 +10,7 @@ package best.spectrum.client.module.impl.player.modules.automlg;
 import best.spectrum.client.module.impl.player.modules.automlg.AutoMLG.Type;
 import best.spectrum.client.util.inventory.HotbarManager;
 import best.spectrum.client.util.inventory.HotbarManager.Mode;
-import best.spectrum.client.util.rotation.Rotation;
+import best.spectrum.client.util.placement.Placement;
 import best.spectrum.client.util.rotation.RotationManager;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -34,7 +34,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import org.jspecify.annotations.Nullable;
@@ -291,12 +290,12 @@ record Clutch(BlockPos landing, BlockPos target, Vec3 point, @Nullable Direction
                 direction >= 1 && direction <= 3, direction >= 5, false, crouch, false);
     }
 
+    Placement placement() {
+        return new Placement(target, point, face, item, slot);
+    }
+
     boolean matches(BlockHitResult hit) {
-        if (hit.getType() != HitResult.Type.BLOCK || hit.isWorldBorderHit()) return false;
-        if (item == Items.BUCKET) return target.equals(hit.getBlockPos());
-        if (hit.isInside()) return false;
-        if (target.equals(hit.getBlockPos())) return item instanceof BlockItem;
-        return face == hit.getDirection() && target.equals(hit.getBlockPos().relative(face));
+        return placement().matches(hit);
     }
 
     boolean isBucket() {
@@ -312,11 +311,5 @@ record Clutch(BlockPos landing, BlockPos target, Vec3 point, @Nullable Direction
 
     Clutch pickup() {
         return new Clutch(landing, target, Vec3.atCenterOf(target), null, Items.BUCKET, slot);
-    }
-
-    Rotation rotation(LocalPlayer player) {
-        final Vec3 offset = point.subtract(player.getEyePosition());
-        final Vec2 angles = offset.rotation();
-        return new Rotation(offset.horizontalDistanceSqr() < 1.0E-8 ? player.getYRot() : angles.y, angles.x);
     }
 }
