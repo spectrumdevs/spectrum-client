@@ -213,7 +213,12 @@ public final class ModuleManager {
     }
 
     public void toggle(Module module) {
-        setEnabled(module, !module.isEnabled());
+        setEnabledAndNotify(module, !module.isEnabled());
+    }
+
+    private void setEnabledAndNotify(Module module, boolean enabled) {
+        if (module.isEnabled() == enabled) return;
+        setEnabled(module, enabled);
         ChatFormatter.moduleToggle(module.name(), module.isEnabled());
     }
 
@@ -256,7 +261,7 @@ public final class ModuleManager {
     public void setKeybind(Module module, Keybind bind) {
         requireRegistered(module);
         if (held.containsKey(module)) {
-            setEnabled(module, false);
+            setEnabledAndNotify(module, false);
         }
         module.setKeybind(bind);
     }
@@ -283,7 +288,7 @@ public final class ModuleManager {
         for (final Module module : keybindTargets(pressed)) {
             try {
                 if (module.keybindModeSetting().get() == Keybind.Mode.HOLD) {
-                    setEnabled(module, true);
+                    setEnabledAndNotify(module, true);
                     held.put(module, module.keybind());
                 } else {
                     toggle(module);
@@ -321,7 +326,7 @@ public final class ModuleManager {
 
     private void releaseHeld(Module module) {
         try {
-            setEnabled(module, false);
+            setEnabledAndNotify(module, false);
         } catch (RuntimeException | Error failure) {
             LOGGER.error("Failed to release keybind for {}", module.id(), failure);
         }
