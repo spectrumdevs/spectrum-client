@@ -9,6 +9,7 @@ package best.spectrum.client.util.inventory;
 
 import best.spectrum.client.mixin.MultiPlayerGameModeInvoker;
 import best.spectrum.client.module.Module;
+import best.spectrum.client.module.setting.EnumSetting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.player.Inventory;
@@ -20,7 +21,12 @@ import java.util.function.Predicate;
 
 public final class HotbarManager {
     public enum Mode {
-        NORMAL, SILENT
+        NORMAL, SILENT, NONE;
+
+        public boolean allows(Inventory inventory, int slot) {
+            return slot == Inventory.SLOT_OFFHAND
+                    || Inventory.isHotbarSlot(slot) && (this != NONE || slot == inventory.getSelectedSlot());
+        }
     }
 
     private static final HotbarManager INSTANCE = new HotbarManager();
@@ -38,9 +44,18 @@ public final class HotbarManager {
         return INSTANCE;
     }
 
-    /** Prefer the selected slot, then the rest of the hotbar, then the offhand if allowed. */
-    public static int find(Inventory inventory, Predicate<ItemStack> matches, boolean offhand) {
-        for (int i = 0; i < Inventory.SELECTION_SIZE; i++) {
+    public static EnumSetting<Mode> swapSetting(Mode defaultMode, Runnable onChange) {
+        return EnumSetting.builder("swap", Mode.class)
+                .description("Normal visibly switches slots. Silent keeps your current item visible. None leaves switching to you.")
+                .defaultValue(defaultMode)
+                .onChange(onChange)
+                .build();
+    }
+
+    /** Prefer the selected slot, then other selectable slots, then the offhand if allowed. */
+    public static int find(Inventory inventory, Mode mode, Predicate<ItemStack> matches, boolean offhand) {
+        final int count = mode == Mode.NONE ? 1 : Inventory.SELECTION_SIZE;
+        for (int i = 0; i < count; i++) {
             final int slot = (inventory.getSelectedSlot() + i) % Inventory.SELECTION_SIZE;
             final ItemStack stack = inventory.getItem(slot);
             if (!stack.isEmpty() && matches.test(stack)) return slot;
@@ -60,18 +75,20 @@ public final class HotbarManager {
     /** A multi-tick action can defer the server's swap back until the next vanilla slot sync. */
     public boolean use(Module module, Inventory inventory, int slot, Mode mode, boolean swapBack,
                        BooleanSupplier keepServerSlot, BooleanSupplier action) {
-        if (busy || !Inventory.isHotbarSlot(slot) && slot != Inventory.SLOT_OFFHAND) return false;
+        // Recheck after vanilla processes scroll and number keys between planning and use.
+        if (busy || !mode.allows(inventory, slot)) return false;
         final int before = inventory.getSelectedSlot();
         if (held != null && (held.inventory() != inventory || held.selected() != before)) {
             held = null;
         }
         if (held != null && held.owner() != module) return false;
 
+        final boolean select = mode != Mode.NONE && slot != Inventory.SLOT_OFFHAND;
         busy = true;
         boolean success = false;
         boolean deferSync = false;
         try {
-            if (slot != Inventory.SLOT_OFFHAND) {
+            if (select) {
                 inventory.setSelectedSlot(slot);
             }
             success = action.getAsBoolean();
@@ -79,7 +96,7 @@ public final class HotbarManager {
             return success;
         } finally {
             busy = false;
-            if (slot != Inventory.SLOT_OFFHAND && inventory.getSelectedSlot() == slot) {
+            if (select && inventory.getSelectedSlot() == slot) {
                 if (deferSync) {
                     inventory.setSelectedSlot(before);
                 } else if (!success || mode == Mode.SILENT) {
@@ -97,7 +114,7 @@ public final class HotbarManager {
         if (held == null || held.owner() != module) return;
         final Selection previous = held;
         held = null;
-        // A scroll or number key during the action takes precedence over the saved selection.
+        // A manual selection wins. Hand swaps and drops need the restored slot before handleKeybinds.
         if (previous.inventory().getSelectedSlot() == previous.selected()) {
             restore(previous.inventory(), previous.original());
         }

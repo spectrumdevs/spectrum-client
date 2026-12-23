@@ -38,13 +38,12 @@ import java.util.function.BooleanSupplier;
 public final class AutoTool extends Module {
     private static final Identifier EFFICIENCY = Identifier.withDefaultNamespace("enchantment.efficiency/mainhand");
 
-    private final EnumSetting<Mode> swap = EnumSetting.builder("swap", Mode.class)
-            .description("Select the tool normally or keep your current item visible while mining")
-            .defaultValue(Mode.SILENT)
-            .build();
+    private final EnumSetting<Mode> swap = HotbarManager.swapSetting(Mode.SILENT,
+            () -> toolSlot = Inventory.NOT_FOUND_INDEX);
     private final IntSetting tickDelay = IntSetting.builder("tick-delay")
             .description("Ticks to wait after switching tools before mining")
             .defaultValue(0).bounds(0, 20).step(1).unit(" ticks")
+            .visibleWhen(() -> swap.get() != Mode.NONE)
             .build();
 
     private int toolSlot = Inventory.NOT_FOUND_INDEX;
@@ -57,7 +56,7 @@ public final class AutoTool extends Module {
 
     @Subscribe(phase = EventPhase.LATE)
     private void onBlockInteraction(BlockInteractionEvent event) {
-        if (event.action() == BlockInteractionEvent.Action.USE) return;
+        if (swap.get() == Mode.NONE || event.action() == BlockInteractionEvent.Action.USE) return;
         final Minecraft minecraft = event.minecraft();
         final LocalPlayer player = minecraft.player;
         if (!(minecraft.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK

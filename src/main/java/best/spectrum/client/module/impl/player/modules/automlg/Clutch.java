@@ -9,6 +9,7 @@ package best.spectrum.client.module.impl.player.modules.automlg;
 
 import best.spectrum.client.module.impl.player.modules.automlg.AutoMLG.Type;
 import best.spectrum.client.util.inventory.HotbarManager;
+import best.spectrum.client.util.inventory.HotbarManager.Mode;
 import best.spectrum.client.util.rotation.Rotation;
 import best.spectrum.client.util.rotation.RotationManager;
 import net.minecraft.client.player.LocalPlayer;
@@ -45,7 +46,7 @@ record Clutch(BlockPos landing, BlockPos target, Vec3 point, @Nullable Direction
     private static final int LOOKAHEAD_TICKS = 10;
 
     static @Nullable Clutch find(LocalPlayer player, Set<Type> types, int minimumFallHeight,
-                                 double range, boolean manual) {
+                                 double range, boolean manual, Mode swap) {
         if (types.isEmpty()) return null;
 
         final Vec3 velocity = player.getDeltaMovement();
@@ -61,16 +62,16 @@ record Clutch(BlockPos landing, BlockPos target, Vec3 point, @Nullable Direction
         if (types.contains(Type.WATER)
                 && !player.level().environmentAttributes().getValue(EnvironmentAttributes.WATER_EVAPORATES, cell)) {
             final double waterRange = Math.min(range, player.blockInteractionRange());
-            final Clutch water = bucket(player, cell, Items.WATER_BUCKET, waterRange, manual);
+            final Clutch water = bucket(player, cell, Items.WATER_BUCKET, waterRange, manual, swap);
             if (water != null) return water;
         }
         // A fast fall can skip below the powder snow collision surface between ticks.
         if (types.contains(Type.POWDER_SNOW) && player.getY() >= cell.getY() + 0.9) {
-            final Clutch snow = bucket(player, cell, Items.POWDER_SNOW_BUCKET, range, manual);
+            final Clutch snow = bucket(player, cell, Items.POWDER_SNOW_BUCKET, range, manual, swap);
             if (snow != null) return snow;
         }
         if (!types.contains(Type.LADDER)) return null;
-        final int ladder = slot(player, Items.LADDER);
+        final int ladder = slot(player, Items.LADDER, swap);
         if (ladder < 0) return null;
 
         // A higher wall face is reachable earlier and can stop a fast fall above the floor.
@@ -94,7 +95,7 @@ record Clutch(BlockPos landing, BlockPos target, Vec3 point, @Nullable Direction
         for (final Direction side : Direction.Plane.HORIZONTAL) {
             final BlockPos wall = cell.relative(side);
             if (!player.level().getBlockState(wall).canBeReplaced()) continue;
-            final int support = supportSlot(player, wall, side.getOpposite());
+            final int support = supportSlot(player, wall, side.getOpposite(), swap);
             if (support < 0) continue;
             final Item block = player.getInventory().getItem(support).getItem();
             final Clutch backing = against(player, cell, wall, Direction.DOWN, block, support, range, manual);
@@ -141,13 +142,13 @@ record Clutch(BlockPos landing, BlockPos target, Vec3 point, @Nullable Direction
         return cell;
     }
 
-    private static int slot(LocalPlayer player, Item item) {
-        return HotbarManager.find(player.getInventory(),
+    private static int slot(LocalPlayer player, Item item, Mode swap) {
+        return HotbarManager.find(player.getInventory(), swap,
                 stack -> stack.is(item) && !player.getCooldowns().isOnCooldown(stack), true);
     }
 
-    private static int supportSlot(LocalPlayer player, BlockPos wall, Direction facing) {
-        return HotbarManager.find(player.getInventory(), stack -> {
+    private static int supportSlot(LocalPlayer player, BlockPos wall, Direction facing, Mode swap) {
+        return HotbarManager.find(player.getInventory(), swap, stack -> {
             if (player.getCooldowns().isOnCooldown(stack)) return false;
             if (!(stack.getItem() instanceof BlockItem block) || block.getBlock() instanceof FallingBlock) return false;
             final BlockState state = block.getBlock().defaultBlockState();
@@ -164,17 +165,18 @@ record Clutch(BlockPos landing, BlockPos target, Vec3 point, @Nullable Direction
         return facing != null && world.getBlockState(target).isFaceSturdy(world, target, facing) ? facing : null;
     }
 
-    @Nullable Clutch ladderAfterSupport(LocalPlayer player, double range, boolean manual) {
+    @Nullable Clutch ladderAfterSupport(LocalPlayer player, double range, boolean manual, Mode swap) {
         final Direction facing = supportFace(player.level());
         if (facing == null || player.getY() < landing.getY()) return null;
 
-        final int ladder = slot(player, Items.LADDER);
+        final int ladder = slot(player, Items.LADDER, swap);
         if (ladder < 0) return null;
         return against(player, landing, landing, facing.getOpposite(), Items.LADDER, ladder, range, manual);
     }
 
-    private static @Nullable Clutch bucket(LocalPlayer player, BlockPos cell, Item item, double range, boolean manual) {
-        final int slot = slot(player, item);
+    private static @Nullable Clutch bucket(LocalPlayer player, BlockPos cell, Item item, double range,
+                                          boolean manual, Mode swap) {
+        final int slot = slot(player, item, swap);
         if (slot < 0) return null;
 
         final Clutch floor = against(player, cell, cell, Direction.DOWN, item, slot, range, manual);

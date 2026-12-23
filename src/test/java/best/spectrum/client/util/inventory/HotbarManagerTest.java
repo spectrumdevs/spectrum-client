@@ -47,9 +47,32 @@ class HotbarManagerTest {
         inventory.setItem(10, new ItemStack(Items.LADDER));
         inventory.setItem(Inventory.SLOT_OFFHAND, new ItemStack(Items.LADDER));
         inventory.setSelectedSlot(6);
-        assertEquals(6, HotbarManager.find(inventory, stack -> stack.is(Items.WATER_BUCKET), true));
-        assertEquals(-1, HotbarManager.find(inventory, stack -> stack.is(Items.LADDER), false));
-        assertEquals(Inventory.SLOT_OFFHAND, HotbarManager.find(inventory, stack -> stack.is(Items.LADDER), true));
+        assertEquals(6, HotbarManager.find(inventory, Mode.NORMAL, stack -> stack.is(Items.WATER_BUCKET), true));
+        assertEquals(-1, HotbarManager.find(inventory, Mode.SILENT, stack -> stack.is(Items.LADDER), false));
+        assertEquals(Inventory.SLOT_OFFHAND, HotbarManager.find(inventory, Mode.NORMAL, stack -> stack.is(Items.LADDER), true));
+    }
+
+    @Test
+    void noneOnlyFindsItemsAlreadyInHandAndRechecksAfterManualInput() {
+        inventory.setItem(3, new ItemStack(Items.WATER_BUCKET));
+        inventory.setItem(Inventory.SLOT_OFFHAND, new ItemStack(Items.LADDER));
+        inventory.setSelectedSlot(3);
+        final int slot = HotbarManager.find(inventory, Mode.NONE, stack -> stack.is(Items.WATER_BUCKET), true);
+        assertEquals(3, slot);
+        assertTrue(hotbar.use(first, inventory, slot, Mode.NONE, true, () -> true));
+        assertTrue(hotbar.use(second, inventory, slot, Mode.NONE, false, () -> true));
+
+        inventory.setSelectedSlot(5);
+        assertEquals(-1, HotbarManager.find(inventory, Mode.NONE, stack -> stack.is(Items.WATER_BUCKET), true));
+        assertFalse(hotbar.use(first, inventory, slot, Mode.NONE, true, () -> {
+            throw new AssertionError("A stale plan must not select the old slot");
+        }));
+        assertEquals(-1, HotbarManager.find(inventory, Mode.NONE, stack -> stack.is(Items.LADDER), false));
+        final int offhand = HotbarManager.find(inventory, Mode.NONE, stack -> stack.is(Items.LADDER), true);
+        assertEquals(Inventory.SLOT_OFFHAND, offhand);
+        assertTrue(hotbar.use(first, inventory, offhand, Mode.NONE, true, () -> true));
+        hotbar.release(first);
+        assertEquals(5, inventory.getSelectedSlot());
     }
 
     @Test

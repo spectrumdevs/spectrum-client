@@ -80,10 +80,7 @@ public final class AutoMLG extends Module {
             .description("Aim silently or only use blocks under your crosshair")
             .defaultValue(Aim.SILENT)
             .build();
-    private final EnumSetting<Mode> swap = EnumSetting.builder("swap", Mode.class)
-            .description("Show the selected item or switch only during each use")
-            .defaultValue(Mode.SILENT)
-            .build();
+    private final EnumSetting<Mode> swap = HotbarManager.swapSetting(Mode.SILENT, this::reset);
     private final BooleanSetting swapBack = BooleanSetting.builder("swap-back")
             .description("Restore the original slot when the catch ends")
             .visibleWhen(() -> swap.get() == Mode.NORMAL)
@@ -145,6 +142,7 @@ public final class AutoMLG extends Module {
             // Hold the approach until contact. Taking the source back early can restore fall damage.
             if (!player.onGround() && !player.onClimbable() && player.getY() >= placed.landing().getY()) return placed;
             if (pickup.get() && placed.isBucket() && player.onGround()
+                    && swap.get().allows(player.getInventory(), placed.slot())
                     && player.getInventory().getItem(placed.slot()).is(Items.BUCKET)) return placed.pickup();
         }
         placed = null;
@@ -154,10 +152,10 @@ public final class AutoMLG extends Module {
 
         // A fresh momentum projection can move to a different cell between the two clicks.
         if (support != null && types.get().contains(Type.LADDER)) {
-            final Clutch ladder = support.ladderAfterSupport(player, range.get(), rotation.get() == Aim.NONE);
+            final Clutch ladder = support.ladderAfterSupport(player, range.get(), rotation.get() == Aim.NONE, swap.get());
             if (ladder != null && ladder.clearApproach(player)) return ladder;
         }
-        return Clutch.find(player, types.get(), minimumFallHeight.get(), range.get(), rotation.get() == Aim.NONE);
+        return Clutch.find(player, types.get(), minimumFallHeight.get(), range.get(), rotation.get() == Aim.NONE, swap.get());
     }
 
     @Subscribe
@@ -281,7 +279,7 @@ public final class AutoMLG extends Module {
         if (success.swingSource() == InteractionResult.SwingSource.PREDICTED) {
             player.swing(hand, swing, false);
         }
-        if (swap.get() == Mode.NORMAL) {
+        if (swap.get() != Mode.SILENT) {
             player.itemUsed(hand);
         }
         return true;
