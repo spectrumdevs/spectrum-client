@@ -19,6 +19,7 @@ import best.spectrum.client.module.impl.player.PlayerRegistry;
 import best.spectrum.client.module.impl.render.RenderRegistry;
 import best.spectrum.client.module.input.Keybind;
 import best.spectrum.client.util.ChatFormatter;
+import com.mojang.blaze3d.platform.InputConstants;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -39,6 +40,7 @@ public final class ModuleManager {
 
     private final Map<Module, Supplier<? extends Module>> factories = new HashMap<>();
     private final Map<Module, Module> activeByOriginal = new HashMap<>();
+    private final Map<Module, Keybind> held = new HashMap<>();
     private List<Module> modules;
     private final Map<ModuleCategory, List<Module>> byCategory;
     private final Map<String, Module> byId;
@@ -90,6 +92,14 @@ public final class ModuleManager {
             throw new IllegalStateException("Module manager has not been initialized");
         }
         return current;
+    }
+
+    /** Window and screen callbacks also run before modules are registered. */
+    public static void onInputLost() {
+        final ModuleManager current = instance;
+        if (current != null) {
+            current.releaseAllKeybinds();
+        }
     }
 
     public List<ModuleCategory> categories() {
@@ -212,6 +222,7 @@ public final class ModuleManager {
         final Module original = module.original();
         if (!enabled) {
             module.setEnabled(false);
+            held.remove(module);
             activeByOriginal.remove(original, module);
             return;
         }
@@ -228,6 +239,7 @@ public final class ModuleManager {
         activeByOriginal.put(original, module);
         try {
             module.setEnabled(true);
+            held.remove(previous);
         } catch (RuntimeException | Error failure) {
             activeByOriginal.remove(original);
             if (previous != null) {
@@ -243,6 +255,9 @@ public final class ModuleManager {
 
     public void setKeybind(Module module, Keybind bind) {
         requireRegistered(module);
+        if (held.containsKey(module)) {
+            setEnabled(module, false);
+        }
         module.setKeybind(bind);
     }
 
@@ -267,14 +282,48 @@ public final class ModuleManager {
         boolean toggled = false;
         for (final Module module : keybindTargets(pressed)) {
             try {
-                toggle(module);
-                toggled = true;
+                if (module.keybindModeSetting().get() == Keybind.Mode.HOLD) {
+                    setEnabled(module, true);
+                    held.put(module, module.keybind());
+                } else {
+                    toggle(module);
+                    toggled = true;
+                }
             } catch (RuntimeException | Error failure) {
-                LOGGER.error("Failed to toggle module {} from its keybind", module.id(), failure);
+                LOGGER.error("Failed to activate keybind for {}", module.id(), failure);
             }
         }
         if (toggled) {
             ConfigManager.getInstance().saveActiveAfterChange();
+        }
+    }
+
+    public boolean isHeld(Module module) {
+        return held.containsKey(module);
+    }
+
+    public void releaseKeybind(InputConstants.Key key, int modifiers) {
+        if (held.isEmpty()) return;
+        // Match the bindings that actually fired, even if the modifiers have changed since the press.
+        for (final Module module : List.copyOf(held.keySet())) {
+            final Keybind bind = held.get(module);
+            if (bind != null && bind.releasedBy(key, modifiers)) {
+                releaseHeld(module);
+            }
+        }
+    }
+
+    public void releaseAllKeybinds() {
+        for (final Module module : List.copyOf(held.keySet())) {
+            releaseHeld(module);
+        }
+    }
+
+    private void releaseHeld(Module module) {
+        try {
+            setEnabled(module, false);
+        } catch (RuntimeException | Error failure) {
+            LOGGER.error("Failed to release keybind for {}", module.id(), failure);
         }
     }
 

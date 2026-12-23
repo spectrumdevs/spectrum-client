@@ -13,7 +13,6 @@ import best.spectrum.client.module.impl.client.modules.ClickGUI;
 import best.spectrum.client.module.impl.client.modules.HUD;
 import best.spectrum.client.module.impl.client.modules.UI;
 import best.spectrum.client.module.impl.player.modules.clutch.Clutch;
-import best.spectrum.client.module.input.Keybind;
 import best.spectrum.client.module.setting.Setting;
 import best.spectrum.client.module.setting.SettingGroup;
 import best.spectrum.client.util.inventory.HotbarManager.Mode;
@@ -96,17 +95,15 @@ final class ModuleProfileCodec {
 
     private static State decodeModule(Module module, JsonElement encoded) {
         final JsonObject entry = objectOrEmpty(encoded);
-        final SettingsJsonCodec.Decoded<List<Runnable>> settings = module instanceof HUD
-                ? new SettingsJsonCodec.Decoded<>(List.of(), false)
-                : decodeSettings(module, entry.get("settings"));
-        boolean malformed = encoded != null && !encoded.isJsonObject() || settings.malformed();
-        Keybind keybind = Keybind.UNBOUND;
+        final List<Runnable> updates = new ArrayList<>();
+        boolean malformed = encoded != null && !encoded.isJsonObject();
+        if (!(module instanceof HUD)) {
+            malformed |= decodeSettings(module, entry.get("settings"), updates);
+        }
         boolean enabled = false;
         if (module.isToggleable()) {
-            final SettingsJsonCodec.Decoded<Keybind> bind =
-                    SettingsJsonCodec.decodeKeybind(entry.get("keybind"), Keybind.UNBOUND);
-            malformed |= bind.malformed();
-            keybind = bind.value();
+            malformed |= decodeSetting(module.keybindSetting(), entry.get("keybind"), updates);
+            malformed |= decodeSetting(module.keybindModeSetting(), entry.get("keybind-mode"), updates);
             enabled = module.enabledByDefault();
             final JsonElement encodedEnabled = entry.get("enabled");
             if (encodedEnabled instanceof JsonPrimitive value && value.isBoolean()) {
@@ -115,12 +112,11 @@ final class ModuleProfileCodec {
                 malformed = true;
             }
         }
-        return new State(module, enabled, keybind, settings.value(), malformed);
+        return new State(module, enabled, updates, malformed);
     }
 
-    private static SettingsJsonCodec.Decoded<List<Runnable>> decodeSettings(Module module, JsonElement encoded) {
+    private static boolean decodeSettings(Module module, JsonElement encoded, List<Runnable> updates) {
         final JsonObject settings = objectOrEmpty(encoded);
-        final List<Runnable> updates = new ArrayList<>();
         if (module instanceof Clutch && settings.get("auto-swap") instanceof JsonPrimitive legacy && legacy.isBoolean()) {
             if (!settings.has("swap")) {
                 settings.addProperty("swap", (legacy.getAsBoolean() ? Mode.NORMAL : Mode.NONE).name());
@@ -136,16 +132,22 @@ final class ModuleProfileCodec {
                         && settings.get("size") instanceof JsonPrimitive size && size.isNumber()) {
                     value = new JsonPrimitive(Math.round(size.getAsDouble() * 100 / 9));
                 }
-                final SettingsJsonCodec.Decoded<Runnable> decoded = SettingsJsonCodec.decode(setting, value);
-                malformed |= decoded.malformed();
-                updates.add(decoded.value());
+                malformed |= decodeSetting(setting, value, updates);
             }
         }
-        return new SettingsJsonCodec.Decoded<>(updates, malformed);
+        return malformed;
+    }
+
+    private static boolean decodeSetting(Setting<?> setting, JsonElement encoded, List<Runnable> updates) {
+        final SettingsJsonCodec.Decoded<Runnable> decoded = SettingsJsonCodec.decode(setting, encoded);
+        updates.add(decoded.value());
+        return decoded.malformed();
     }
 
     static void copySettings(Module source, Module clone) {
-        decodeSettings(clone, encodeSettings(source)).value().forEach(Runnable::run);
+        final List<Runnable> updates = new ArrayList<>();
+        decodeSettings(clone, encodeSettings(source), updates);
+        updates.forEach(Runnable::run);
     }
 
     void encode(JsonObject target, Profile previous) {
@@ -165,8 +167,9 @@ final class ModuleProfileCodec {
                 entry.addProperty("number", module.cloneNumber());
             }
             if (module.isToggleable()) {
-                entry.addProperty("enabled", module.isEnabled());
+                entry.addProperty("enabled", module.isEnabled() && !modules.isHeld(module));
                 entry.add("keybind", SettingsJsonCodec.encode(module.keybindSetting()));
+                entry.add("keybind-mode", SettingsJsonCodec.encode(module.keybindModeSetting()));
             }
             if (!(module instanceof HUD)) {
                 entry.add("settings", encodeSettings(module));
@@ -202,7 +205,7 @@ final class ModuleProfileCodec {
     record Profile(List<State> states, Map<CloneId, JsonObject> clones, boolean malformed) {
     }
 
-    record State(Module module, boolean enabled, Keybind bind, List<Runnable> settings, boolean malformed) {
+    record State(Module module, boolean enabled, List<Runnable> settings, boolean malformed) {
     }
 
     private record CloneId(Module source, int number) {

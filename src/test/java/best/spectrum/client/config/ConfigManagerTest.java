@@ -101,6 +101,7 @@ class ConfigManagerTest {
         original.option.set(false);
         final Keybind bind = new Keybind(InputConstants.getKey("key.keyboard.f"), InputConstants.MOD_CONTROL);
         modules.setKeybind(clone, bind);
+        clone.keybindModeSetting().set(Keybind.Mode.HOLD);
         modules.setEnabled(clone, true);
         config.saveActive();
 
@@ -112,8 +113,46 @@ class ConfigManagerTest {
         assertFalse(clone.isEnabled());
         assertTrue(restored.option.get());
         assertEquals(bind, restored.keybind());
+        assertEquals(Keybind.Mode.HOLD, restored.keybindModeSetting().get());
         assertFalse(original.option.get());
         assertEquals(Keybind.UNBOUND, original.keybind());
+        assertEquals(Keybind.Mode.TOGGLE, original.keybindModeSetting().get());
+    }
+
+    @Test
+    void legacyBindsDefaultToToggleAndSavingDuringAHoldKeepsItTemporary() throws IOException {
+        Files.writeString(active, """
+                {"probe": {"keybind": {"key": "key.keyboard.f", "modifiers": []}}}
+                """);
+        final Probe probe = modules.find(Probe.class).orElseThrow();
+        probe.keybindModeSetting().set(Keybind.Mode.HOLD);
+        config.restoreStartup();
+        assertEquals(Keybind.Mode.TOGGLE, probe.keybindModeSetting().get());
+        assertTrue(probe.keybind().isBound());
+
+        probe.keybindModeSetting().set(Keybind.Mode.HOLD);
+        modules.dispatchKeybind(probe.keybind());
+        config.saveActive();
+        assertTrue(probe.isEnabled());
+        assertFalse(JsonFile.read(active).getAsJsonObject("probe").get("enabled").getAsBoolean());
+        config.restoreStartup();
+        assertFalse(probe.isEnabled());
+        assertFalse(modules.isHeld(probe));
+        assertEquals(Keybind.Mode.HOLD, probe.keybindModeSetting().get());
+    }
+
+    @Test
+    void hudBindChangesSaveToTheModuleProfile() throws IOException {
+        config.restoreStartup();
+        final Module hud = modules.find("hud").orElseThrow();
+        hud.keybindModeSetting().set(Keybind.Mode.HOLD);
+        config.saveAfterSettingChange(hud, hud.keybindModeSetting());
+        assertEquals("HOLD", JsonFile.read(active).getAsJsonObject("hud").get("keybind-mode").getAsString());
+        hud.keybindSetting().set(new Keybind(InputConstants.getKey("key.keyboard.h"), 0));
+        config.saveAfterSettingChange(hud, hud.keybindSetting());
+        final JsonObject saved = JsonFile.read(active).getAsJsonObject("hud");
+        assertEquals("key.keyboard.h", saved.getAsJsonObject("keybind").get("key").getAsString());
+        assertFalse(saved.has("settings"));
     }
 
     @Test

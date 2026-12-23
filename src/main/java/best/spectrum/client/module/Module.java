@@ -9,6 +9,7 @@ package best.spectrum.client.module;
 
 import best.spectrum.client.event.EventManager;
 import best.spectrum.client.module.input.Keybind;
+import best.spectrum.client.module.setting.EnumSetting;
 import best.spectrum.client.module.setting.KeybindSetting;
 import best.spectrum.client.module.setting.Setting;
 import best.spectrum.client.module.setting.SettingGroup;
@@ -43,7 +44,15 @@ public abstract class Module {
     private final SettingGroup.Builder render = SettingGroup.builder("render");
     private List<SettingGroup> groups = new ArrayList<>();
     private ModuleCategory category;
-    private final KeybindSetting keybind = KeybindSetting.builder("bind").build();
+    private final KeybindSetting keybind = KeybindSetting.builder("bind")
+            .displayName("Key")
+            .description("Bind a key, middle mouse button or side button")
+            .build();
+    private final EnumSetting<Keybind.Mode> keybindMode = EnumSetting.builder("keybind-mode", Keybind.Mode.class)
+            .displayName("Mode")
+            .description("Toggle on each press or hold to enable until release")
+            .defaultValue(Keybind.Mode.TOGGLE)
+            .build();
     private boolean enabled;
     private boolean transitioning;
 
@@ -167,6 +176,10 @@ public abstract class Module {
 
     public final KeybindSetting keybindSetting() {
         return keybind;
+    }
+
+    public final EnumSetting<Keybind.Mode> keybindModeSetting() {
+        return keybindMode;
     }
 
     protected void onEnable() {

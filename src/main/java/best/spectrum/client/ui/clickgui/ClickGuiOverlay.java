@@ -1125,7 +1125,7 @@ public final class ClickGuiOverlay {
                     layout(currentViewport());
                     config.rememberClickGuiState(snapshot());
                 }
-                config.saveAfterSettingChange(owner);
+                config.saveAfterSettingChange(owner, dispatched.setting());
                 if (!needle.isEmpty()) {
                     panelOf(row).filter(needle);
                 }

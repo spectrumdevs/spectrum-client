@@ -195,6 +195,7 @@ public abstract class MinecraftMixin {
         original.call(minecraft, level);
         ClientLevel current = minecraft.level;
         if (previous != current) {
+            ModuleManager.onInputLost();
             RotationManager.getInstance().reset();
             ClickGuiController.resetBaseGesture();
             EventManager.getInstance().post(new WorldChangeEvent(previous, current));

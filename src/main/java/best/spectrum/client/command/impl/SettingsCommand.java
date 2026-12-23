@@ -100,7 +100,7 @@ public final class SettingsCommand implements ClientCommand {
         }
         final String applied = setting instanceof DoubleSetting ? setting.get().toString() : value;
         ChatFormatter.success("Set " + module.name() + " " + setting.displayName() + " to " + applied + ".");
-        ConfigManager.getInstance().saveAfterSettingChange(module);
+        ConfigManager.getInstance().saveAfterSettingChange(module, setting);
         return 1;
     }
 

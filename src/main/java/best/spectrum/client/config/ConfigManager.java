@@ -14,6 +14,7 @@ import best.spectrum.client.module.Module;
 import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.impl.client.modules.ClickGUI;
 import best.spectrum.client.module.impl.client.modules.HUD;
+import best.spectrum.client.module.setting.Setting;
 import best.spectrum.client.util.ChatFormatter;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -213,12 +214,10 @@ public final class ConfigManager {
             }
         }
 
+        modules.releaseAllKeybinds();
         modules.replaceClones(profile.states().stream().map(State::module).filter(Module::isClone).toList());
         for (final State state : profile.states()) {
             state.settings().forEach(Runnable::run);
-            if (state.module().isToggleable()) {
-                modules.setKeybind(state.module(), state.bind());
-            }
         }
 
         final List<String> skipped = new ArrayList<>();
@@ -258,10 +257,10 @@ public final class ConfigManager {
         saveModules(activeFile);
     }
 
-    public void saveAfterSettingChange(Module module) {
+    public void saveAfterSettingChange(Module module, Setting<?> setting) {
         if (module == clickGuiSettings) {
             saveClickGuiAndLog(true);
-        } else if (module == hudModule) {
+        } else if (module == hudModule && setting != module.keybindSetting() && setting != module.keybindModeSetting()) {
             saveHudAndLog(true);
         } else {
             saveActiveAfterChange();
