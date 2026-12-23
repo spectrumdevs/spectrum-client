@@ -13,6 +13,7 @@ import best.spectrum.client.event.UseItemEvent;
 import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.impl.player.modules.AutoTool;
 import best.spectrum.client.module.impl.player.modules.automlg.AutoMLG;
+import best.spectrum.client.util.placement.PlacementManager;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -33,6 +34,7 @@ abstract class MultiPlayerGameModeMixin {
     @WrapWithCondition(method = "tick", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;ensureHasSentCarriedItem()V"))
     private boolean spectrum$syncHotbar(MultiPlayerGameMode gameMode) {
+        if (PlacementManager.getInstance().keepSilentSlot(Minecraft.getInstance())) return false;
         final AutoMLG mlg = ModuleManager.getInstance().active(AutoMLG.class).orElse(null);
         if (mlg != null && mlg.keepSupportSlot(Minecraft.getInstance())) return false;
         final AutoTool autoTool = ModuleManager.getInstance().active(AutoTool.class).orElse(null);

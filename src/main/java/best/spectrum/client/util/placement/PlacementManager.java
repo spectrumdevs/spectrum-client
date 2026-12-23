@@ -19,6 +19,7 @@ import best.spectrum.client.event.SendMovementPacketsEvent;
 import best.spectrum.client.event.Subscribe;
 import best.spectrum.client.event.TeleportEvent;
 import best.spectrum.client.event.WorldChangeEvent;
+import best.spectrum.client.mixin.MultiPlayerGameModeInvoker;
 import best.spectrum.client.module.Module;
 import best.spectrum.client.util.inventory.HotbarManager;
 import best.spectrum.client.util.inventory.HotbarManager.Mode;
@@ -33,6 +34,7 @@ import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -65,6 +67,7 @@ public final class PlacementManager {
     private @Nullable Vec3 reportedPosition;
     private @Nullable Request active;
     private @Nullable Request returning;
+    private @Nullable Module silentOwner;
     private int holdUntil;
     private long generation = -1;
     private int attemptedTick = -1;
@@ -92,6 +95,7 @@ public final class PlacementManager {
     @Subscribe
     private void onWorldChange(WorldChangeEvent event) {
         reportedPosition = null;
+        silentOwner = null;
         predictions.clear();
     }
 
@@ -114,44 +118,62 @@ public final class PlacementManager {
         final LocalPlayer player = event.player();
         if (generation != rotations.generation()) {
             if (active != null) release(active.owner());
-            returning = null;
+            if (returning != null) release(returning.owner());
             attemptedTick = -1;
             generation = rotations.generation();
         }
 
         final PlacementRequestEvent requests = new PlacementRequestEvent(player);
         EventManager.getInstance().post(requests);
-        final Request previous = active;
+        final Request previous = active != null ? active : returning;
         active = requests.winner();
-        if (previous != null && (active == null || previous.owner() != active.owner())) {
-            HotbarManager.getInstance().release(previous.owner());
-            if (active == null && rotations.owns(previous.owner())) {
+        if (active == null) {
+            if (previous != null && returning == null) {
                 returning = previous;
                 holdUntil = player.tickCount + previous.turn().holdTicks();
             }
-        }
-        if (active == null) {
             returnToCamera(event);
             return;
         }
 
+        if (previous != null && previous.owner() != active.owner()) releaseSlot(previous.owner());
         returning = null;
         final Turn turn = active.turn();
         if (turn.aim() == Aim.SILENT) {
-            final Rotation target = active.placement().rotation(player);
-            event.request(active.owner(), step(start(player), target, turn.speed()), RotationMode.SILENT,
+            event.request(active.owner(), placementTurn(active, player), RotationMode.SILENT,
                     turn.priority(), turn.movementFix(), false);
         }
+    }
+
+    private Rotation placementTurn(Request request, LocalPlayer player) {
+        final Rotation from = start(player);
+        final Placement placement = request.placement();
+        if (request.usesCurrentAim()) {
+            // Keep a valid look instead of centering the same face again as the player moves.
+            final Vec3 eye = player.getEyePosition();
+            final Vec3 end = eye.add(Entity.calculateViewVector(from.pitch(), from.yaw()).scale(request.range()));
+            final BlockHitResult hit = player.level().clip(new ClipContext(eye, end,
+                    ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
+            if (placement.matches(hit)) return from;
+        }
+        return step(from, placement.rotation(player), request.turn().speed());
     }
 
     private void returnToCamera(RotationRequestEvent event) {
         if (returning == null) return;
         final LocalPlayer player = event.player();
-        final Rotation camera = nearest(start(player), new Rotation(player.getYRot(), player.getXRot()));
+        if (!rotations.owns(returning.owner()) || !canUse(Minecraft.getInstance(), player)) {
+            release(returning.owner());
+            return;
+        }
+        final Rotation start = start(player);
+        final Rotation camera = nearest(start, new Rotation(player.getYRot(), player.getXRot()));
         final Turn turn = returning.turn();
-        final Rotation step = step(start(player), camera, turn.speed());
-        if (!rotations.owns(returning.owner()) || !canUse(Minecraft.getInstance(), player)
-                || player.tickCount >= holdUntil && step.equals(camera)) {
+        // A gap between successive faces is common while jumping across an edge.
+        final boolean holding = player.tickCount < holdUntil && !player.onGround();
+        if (!holding) releaseSlot(returning.owner());
+        final Rotation step = holding ? start : step(start, camera, turn.speed());
+        if (player.tickCount >= holdUntil && step.equals(camera)) {
             returning = null;
             return;
         }
@@ -194,6 +216,7 @@ public final class PlacementManager {
                 || !active.swap().allows(player.getInventory(), active.placement().slot()))) {
             release(active.owner());
         }
+        if (returning != null && !rotations.owns(returning.owner())) release(returning.owner());
     }
 
     @Subscribe
@@ -234,7 +257,22 @@ public final class PlacementManager {
             returning = null;
         }
         rotations.release(owner);
+        releaseSlot(owner);
+    }
+
+    // Vanilla syncs the selected slot before we know whether the next click needs the same block.
+    public boolean keepSilentSlot(Minecraft minecraft) {
+        return silentOwner != null && rotations.owns(silentOwner) && canUse(minecraft, minecraft.player);
+    }
+
+    private void releaseSlot(Module owner) {
         HotbarManager.getInstance().release(owner);
+        if (silentOwner != owner) return;
+        silentOwner = null;
+        final Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player != null && minecraft.gameMode != null) {
+            ((MultiPlayerGameModeInvoker) minecraft.gameMode).spectrum$ensureHasSentCarriedItem();
+        }
     }
 
     public Result place(Module owner, Minecraft minecraft) {
@@ -269,6 +307,9 @@ public final class PlacementManager {
             final boolean success = HotbarManager.getInstance().use(owner, inventory, placement.slot(), request.swap(),
                     request.swapBack(), () -> true, () -> interact(minecraft, request, hand, stack, hit));
             if (!success) return attemptedTick == player.tickCount ? Result.FAILED : Result.DEFERRED;
+            if (request.usesCurrentAim() && request.swap() == Mode.SILENT && hand == InteractionHand.MAIN_HAND) {
+                silentOwner = owner;
+            }
             return Result.SUCCESS;
         } finally {
             player.setYRot(yaw);
