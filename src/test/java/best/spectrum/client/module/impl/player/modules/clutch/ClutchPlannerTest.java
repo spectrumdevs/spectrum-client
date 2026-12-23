@@ -7,6 +7,7 @@
 
 package best.spectrum.client.module.impl.player.modules.clutch;
 
+import best.spectrum.client.module.impl.player.modules.clutch.ClutchPlanner.Motion;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -127,6 +128,39 @@ class ClutchPlannerTest {
     }
 
     @Test
+    void beginsTurningWhenHeldMovementWillExposeTheLeadingFace() {
+        world.blocks.put(BlockPos.ZERO, Blocks.STONE.defaultBlockState());
+        final Vec3 feet = new Vec3(0.9, 1, 0.5);
+        final ClutchPlanner stopped = planner(feet, 0, false, 0);
+        assertNull(stopped.find(FALLING, true, 0.08, 0));
+
+        final Vec3 ground = new Vec3(0.1274, 0, 0);
+        final Motion running = new Motion(1, ground, new Vec3(0.02548, 0, 0), stopped.eye().add(ground));
+        final ClutchPlanner moving = new ClutchPlanner(world, stopped.eye(), stopped.body(), 4.5, 0, false, 0, running);
+        final BlockHitResult hit = moving.find(FALLING, true, 0.08, 0);
+        assertNotNull(hit);
+        assertEquals(BlockPos.ZERO, hit.getBlockPos());
+        assertEquals(Direction.EAST, hit.getDirection());
+
+        world.blocks.put(BlockPos.ZERO.east(), Blocks.STONE.defaultBlockState());
+        assertNull(moving.find(FALLING, true, 0.08, 0));
+    }
+
+    @Test
+    void extendsTheRunwayAtTakeoffHeightDuringASprintJump() {
+        world.blocks.put(BlockPos.ZERO, Blocks.STONE.defaultBlockState());
+        final ClutchPlanner apex = planner(new Vec3(2.12, 2.166, 0.5), 0, false, 0);
+        final Vec3 velocity = new Vec3(0.245, 0.083, 0);
+        final Motion jumping = new Motion(1, new Vec3(0.1274, 0, 0), new Vec3(0.02, 0, 0),
+                apex.eye().add(velocity));
+        final ClutchPlanner planner = new ClutchPlanner(world, apex.eye(), apex.body(), 4.5, 0, false, 0, jumping);
+        final BlockHitResult hit = planner.find(velocity, false, 0.08, 0);
+        assertNotNull(hit);
+        assertEquals(BlockPos.ZERO, hit.getBlockPos());
+        assertEquals(Direction.EAST, hit.getDirection());
+    }
+
+    @Test
     void waitsForTheFrontFaceInsteadOfWideningADiagonalBridge() {
         for (int step = 0; step < 3; step++) {
             world.blocks.put(new BlockPos(step, 0, step), Blocks.STONE.defaultBlockState());
@@ -156,8 +190,8 @@ class ClutchPlannerTest {
     private ClutchPlanner planner(Vec3 feet, int delay, boolean voidOnly, double minimumDrop) {
         final AABB box = new AABB(feet.x - 0.3, feet.y, feet.z - 0.3, feet.x + 0.3, feet.y + 1.8, feet.z + 0.3);
         final Vec3 eye = feet.add(0, 1.62, 0);
-        return new ClutchPlanner(world, eye, box, 4.5, delay, voidOnly, minimumDrop, Integer.MAX_VALUE,
-                Vec3.ZERO, Vec3.ZERO, eye);
+        return new ClutchPlanner(world, eye, box, 4.5, delay, voidOnly, minimumDrop,
+                new Motion(Integer.MAX_VALUE, Vec3.ZERO, Vec3.ZERO, eye));
     }
 
     private static final class World implements CollisionGetter {

@@ -28,34 +28,43 @@ import java.util.HashSet;
 import java.util.Set;
 
 record ClutchPlanner(CollisionGetter world, Vec3 eye, AABB body, double reach, int delay, boolean voidOnly,
-                     double minimumDrop, int takeoffY, Vec3 groundInput, Vec3 airInput, Vec3 nextEye) {
+                     double minimumDrop, Motion motion) {
     private static final double EPSILON = 1.0E-6;
     private static final int MAX_TICKS = 40;
     private static final Direction[] SIDES = Direction.values();
+
+    record Motion(int takeoffY, Vec3 groundInput, Vec3 airInput, Vec3 nextEye) {
+        Vec3 acceleration(boolean grounded, float friction) {
+            if (!grounded) return airInput;
+            if (friction <= 0.6) return groundInput;
+            return groundInput.scale(0.21600002F / (friction * friction * friction));
+        }
+    }
 
     private record Route(int length, @Nullable BlockHitResult hit) {
     }
 
     @Nullable BlockHitResult find(Vec3 velocity, boolean grounded, double gravity, int wait) {
         // Extend the launch surface. Building a step up at the apex shortens the jump and the click window.
-        final int highest = Math.min(takeoffY, Mth.floor(body.minY + EPSILON));
+        final int highest = Math.min(motion.takeoffY(), Mth.floor(body.minY + EPSILON));
         final int lowest = Math.max(world.getMinY() + 1, Mth.ceil(eye.y - reach));
         if (highest < lowest) return null;
 
         AABB box = body;
         AABB contact = body;
         Route best = null;
+        final boolean walking = motion.groundInput().horizontalDistanceSqr() > 0;
         int supportedTicks = 0;
         for (int tick = 0; tick < MAX_TICKS && box.minY >= lowest - EPSILON; tick++) {
             if (velocity.horizontalDistanceSqr() < 9.0E-6) {
-                if (grounded && groundInput.horizontalDistanceSqr() == 0 && hasGround(box, EPSILON)) break;
+                if (grounded && !walking && hasGround(box, EPSILON)) break;
                 velocity = new Vec3(0, velocity.y, 0);
             }
             if (Math.abs(velocity.y) < 0.003) {
                 velocity = velocity.with(Direction.Axis.Y, 0);
             }
             final float friction = grounded ? friction(hasGround(box, EPSILON) ? box : contact) : 1;
-            velocity = velocity.add(grounded ? groundInput.scale(0.21600002F / (friction * friction * friction)) : airInput);
+            velocity = velocity.add(motion.acceleration(grounded, friction));
             final Vec3 moved = collide(box, velocity);
             final AABB next = box.move(moved);
             if (tick >= wait && moved.y < 0) {
@@ -83,7 +92,7 @@ record ClutchPlanner(CollisionGetter world, Vec3 eye, AABB body, double reach, i
             if (grounded) {
                 contact = box.move(0, moved.y, 0);
                 // Look past touchdown for a slide off the edge, without extending an entire walking path.
-                if (++supportedTicks >= 3 && hasGround(next, EPSILON)) break;
+                if (++supportedTicks >= 3 && walking && hasGround(next, EPSILON)) break;
             } else {
                 supportedTicks = 0;
             }
@@ -199,7 +208,8 @@ record ClutchPlanner(CollisionGetter world, Vec3 eye, AABB body, double reach, i
                 final Vec3 point = eye.closerThan(center, reach) ? center : nearestPoint(bounds).with(axis, edge);
                 if (!eye.closerThan(point, reach)) continue;
                 // Begin turning while crossing the edge. The controller still requires a real ray at click time.
-                final Vec3 from = (eye.get(axis) - edge) * face.getAxisDirection().getStep() > 0 ? eye : nextEye;
+                final Vec3 from = (eye.get(axis) - edge) * face.getAxisDirection().getStep() > 0
+                        ? eye : motion.nextEye();
                 final BlockHitResult hit = world.clip(new ClipContext(from, point.relative(side, 0.001),
                         ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, CollisionContext.empty()));
                 if (hit.getType() != HitResult.Type.BLOCK || hit.isInside() || hit.getDirection() != face

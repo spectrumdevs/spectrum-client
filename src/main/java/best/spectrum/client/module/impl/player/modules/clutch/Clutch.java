@@ -16,6 +16,7 @@ import best.spectrum.client.event.TeleportEvent;
 import best.spectrum.client.event.WorldChangeEvent;
 import best.spectrum.client.mixin.KeyMappingAccessor;
 import best.spectrum.client.module.Module;
+import best.spectrum.client.module.impl.player.modules.clutch.ClutchPlanner.Motion;
 import best.spectrum.client.module.setting.BooleanSetting;
 import best.spectrum.client.module.setting.DoubleSetting;
 import best.spectrum.client.module.setting.EnumSetting;
@@ -28,9 +29,11 @@ import best.spectrum.client.util.placement.PlacementManager.Aim;
 import best.spectrum.client.util.rotation.RotationManager;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -121,21 +124,36 @@ public final class Clutch extends Module {
                         && stack.isItemEnabled(player.level().enabledFeatures()), false);
         if (slot < 0) return null;
 
-        final float yaw = RotationManager.getInstance().movementYaw(player, player.getYRot());
-        final Vec3 input = new Vec3(player.xxa, 0, player.zza).yRot(-yaw * Mth.DEG_TO_RAD);
-        final Vec3 ground = input.scale(player.getSpeed());
-        final Vec3 air = input.scale(player.isSprinting() ? 0.026 : 0.02);
-        final Vec3 velocity = player.getDeltaMovement();
-        final Vec3 eye = player.getEyePosition();
-        final Vec3 nextEye = anticipate ? eye.add(velocity).add(player.onGround() ? ground : air) : eye;
-        final ClutchPlanner planner = new ClutchPlanner(player.level(), eye, player.getBoundingBox(),
-                player.blockInteractionRange(), delay.get(), voidOnly.get(), minimumDrop.get(), takeoffY,
-                ground, air, nextEye);
-        final BlockHitResult hit = planner.find(velocity, player.onGround(), player.getGravity(),
+        final Motion motion = motion(player);
+        final ClutchPlanner planner = new ClutchPlanner(player.level(), player.getEyePosition(), player.getBoundingBox(),
+                player.blockInteractionRange(), delay.get(), voidOnly.get(), minimumDrop.get(), motion);
+        final BlockHitResult hit = planner.find(player.getDeltaMovement(), player.onGround(), player.getGravity(),
                 Math.max(0, nextClick - player.tickCount));
         if (hit == null) return null;
         final BlockPos target = hit.getBlockPos().relative(hit.getDirection());
-        return new Placement(target, hit.getLocation(), hit.getDirection(), inventory.getItem(slot).getItem(), slot, nextEye);
+        return new Placement(target, hit.getLocation(), hit.getDirection(), inventory.getItem(slot).getItem(), slot,
+                anticipate ? motion.nextEye() : player.getEyePosition());
+    }
+
+    private Motion motion(LocalPlayer player) {
+        // Rotation requests precede KeyboardInput.tick. Last tick's keys can still be pointing into a turn.
+        final Options keys = Minecraft.getInstance().options;
+        final int left = Boolean.compare(keys.keyLeft.isDown(), keys.keyRight.isDown());
+        final int forward = Boolean.compare(keys.keyUp.isDown(), keys.keyDown.isDown());
+        final double speed = player.isMovingSlowly() ? player.getAttributeValue(Attributes.SNEAKING_SPEED) : 1;
+        final Vec3 raw = new Vec3(left, 0, forward).scale(0.98F * speed);
+        final Vec3 keysDown = raw.lengthSqr() > 1 ? raw.normalize() : raw;
+
+        // The current silent yaw can be halfway through a turn. Project sustained input in the camera direction.
+        final float camera = player.getYRot();
+        final Vec3 input = keysDown.yRot(-camera * Mth.DEG_TO_RAD);
+        final Vec3 ground = input.scale(player.getSpeed());
+        final Vec3 air = input.scale(player.isSprinting() ? 0.026 : 0.02);
+        final Vec3 eye = player.getEyePosition();
+        final float yaw = movementFix.get() ? camera : RotationManager.getInstance().movementYaw(player, camera);
+        final Vec3 step = player.onGround() ? ground : air;
+        final Vec3 nextEye = eye.add(player.getDeltaMovement()).add(step.yRot((camera - yaw) * Mth.DEG_TO_RAD));
+        return new Motion(takeoffY, ground, air, nextEye);
     }
 
     static boolean catchBlock(Item candidate, BlockGetter world, BlockPos pos) {
