@@ -9,6 +9,7 @@ package best.spectrum.client.util.placement;
 
 import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.EventPhase;
+import best.spectrum.client.event.MovementPacketSentEvent;
 import best.spectrum.client.event.PlacementRequestEvent;
 import best.spectrum.client.event.PlacementRequestEvent.Request;
 import best.spectrum.client.event.PlacementRequestEvent.Turn;
@@ -16,6 +17,8 @@ import best.spectrum.client.event.PostHotbarInputEvent;
 import best.spectrum.client.event.RotationRequestEvent;
 import best.spectrum.client.event.SendMovementPacketsEvent;
 import best.spectrum.client.event.Subscribe;
+import best.spectrum.client.event.TeleportEvent;
+import best.spectrum.client.event.WorldChangeEvent;
 import best.spectrum.client.module.Module;
 import best.spectrum.client.util.inventory.HotbarManager;
 import best.spectrum.client.util.inventory.HotbarManager.Mode;
@@ -25,6 +28,7 @@ import best.spectrum.client.util.rotation.RotationMode;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -40,6 +44,7 @@ import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import org.jspecify.annotations.Nullable;
 
@@ -55,6 +60,7 @@ public final class PlacementManager {
     private static final PlacementManager INSTANCE = new PlacementManager();
 
     private final RotationManager rotations = RotationManager.getInstance();
+    private @Nullable Vec3 reportedPosition;
     private @Nullable Request active;
     private @Nullable Request returning;
     private int holdUntil;
@@ -66,6 +72,24 @@ public final class PlacementManager {
 
     public static PlacementManager getInstance() {
         return INSTANCE;
+    }
+
+    @Subscribe
+    private void onMovementSent(MovementPacketSentEvent event) {
+        final ServerboundMovePlayerPacket packet = event.packet();
+        if (packet.hasPosition()) {
+            reportedPosition = new Vec3(packet.getX(0), packet.getY(0), packet.getZ(0));
+        }
+    }
+
+    @Subscribe
+    private void onTeleport(TeleportEvent event) {
+        reportedPosition = event.current();
+    }
+
+    @Subscribe
+    private void onWorldChange(WorldChangeEvent event) {
+        reportedPosition = null;
     }
 
     public static boolean canUse(Minecraft minecraft, LocalPlayer player) {
@@ -114,7 +138,7 @@ public final class PlacementManager {
     private void returnToCamera(RotationRequestEvent event) {
         if (returning == null) return;
         final LocalPlayer player = event.player();
-        final Rotation camera = new Rotation(player.getYRot(), player.getXRot());
+        final Rotation camera = nearest(start(player), new Rotation(player.getYRot(), player.getXRot()));
         final Turn turn = returning.turn();
         final Rotation step = step(start(player), camera, turn.speed());
         if (!rotations.owns(returning.owner()) || !canUse(Minecraft.getInstance(), player)
@@ -130,11 +154,18 @@ public final class PlacementManager {
         return sent != null ? sent : new Rotation(player.getYRot(), player.getXRot());
     }
 
+    private static Rotation nearest(Rotation start, Rotation target) {
+        final float difference = target.yaw() - start.yaw();
+        if (Math.abs(difference) <= 180F) return target;
+        // Keep the last step continuous when the face crosses the +/-180 degree seam.
+        return new Rotation(start.yaw() + Mth.wrapDegrees(difference), target.pitch());
+    }
+
     static Rotation step(Rotation start, Rotation target, double speed) {
         final float yaw = Mth.wrapDegrees(target.yaw() - start.yaw());
         final float pitch = target.pitch() - start.pitch();
         final double distance = Math.hypot(yaw, pitch);
-        if (distance <= speed) return target;
+        if (distance <= speed) return nearest(start, target);
         final float scale = (float) (speed / distance);
         return new Rotation(start.yaw() + yaw * scale, start.pitch() + pitch * scale);
     }
@@ -160,18 +191,19 @@ public final class PlacementManager {
     private void onMovement(SendMovementPacketsEvent.Pre event) {
         final Request request = active;
         final LocalPlayer player = event.player();
-        if (request == null || !rotations.owns(request.owner()) || generation != rotations.generation()
+        if (request == null || request.followUp() == null || !rotations.owns(request.owner())
+                || generation != rotations.generation()
                 || !canUse(Minecraft.getInstance(), player)) return;
 
         // The next click may target a support predicted by this tick's useItemOn.
         final Placement next = request.followUp().apply(player);
         if (next == null) return;
-        final Rotation target = next.rotation(player);
         final double speed = request.turn().speed();
         final boolean moving = player.xxa != 0 || player.zza != 0;
+        final float yaw = rotations.movementYaw(player, player.getYRot());
         final Rotation adjusted = moving
-                ? adjustPitch(start(player), rotations.movementYaw(player, player.getYRot()), target.pitch(), speed)
-                : step(start(player), target, speed);
+                ? adjustPitch(start(player), yaw, next.pitchAtYaw(player.getEyePosition(), yaw), speed)
+                : step(start(player), next.rotation(player), speed);
         rotations.retargetAfterMovement(request.owner(), adjusted, moving);
     }
 
@@ -202,8 +234,10 @@ public final class PlacementManager {
         if (request == null || !controls(owner) || !canUse(minecraft, player) || attemptedTick == player.tickCount)
             return Result.DEFERRED;
 
-        // UseItemOn has no angles. A pending turn cannot authorize a click.
-        final Rotation aim = rotations.lastSent();
+        // Vanilla picks before travel, from the position and sneak state reported on the preceding tick.
+        if (request.usesCurrentAim() && (!positionMatches(reportedPosition, player.position())
+                || player.getLastSentInput().shift() != player.isShiftKeyDown())) return Result.DEFERRED;
+        final Rotation aim = request.usesCurrentAim() ? rotations.resolved() : rotations.lastSent();
         if (aim == null) return Result.DEFERRED;
 
         final Placement placement = request.placement();
@@ -212,77 +246,92 @@ public final class PlacementManager {
         if (!stack.is(placement.item()) || player.getCooldowns().isOnCooldown(stack)
                 || !stack.isItemEnabled(minecraft.level.enabledFeatures())) return Result.DEFERRED;
 
-        final InteractionHand hand = placement.slot() == Inventory.SLOT_OFFHAND
-                ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-        // A follow-up placement can select its own slot before vanilla restores the original.
-        final boolean success = HotbarManager.getInstance().use(owner, inventory, placement.slot(), request.swap(),
-                request.swapBack(), () -> true, () -> use(minecraft, request, hand, stack, aim));
-        if (success) return Result.SUCCESS;
-        return attemptedTick == player.tickCount ? Result.FAILED : Result.DEFERRED;
-    }
-
-    private boolean use(Minecraft minecraft, Request request, InteractionHand hand, ItemStack stack,
-                        Rotation aim) {
-        final LocalPlayer player = minecraft.player;
         final float yaw = player.getYRot();
         final float pitch = player.getXRot();
         try {
             // Vanilla buckets raycast again inside use(), using the player's actual angles.
             player.setYRot(aim.yaw());
             player.setXRot(aim.pitch());
-            return interact(minecraft, request, hand, stack);
+            final BlockHitResult hit = pick(player, request, stack);
+            if (hit == null) return Result.DEFERRED;
+
+            final InteractionHand hand = placement.slot() == Inventory.SLOT_OFFHAND
+                    ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+            final boolean success = HotbarManager.getInstance().use(owner, inventory, placement.slot(), request.swap(),
+                    request.swapBack(), () -> true, () -> interact(minecraft, request, hand, stack, hit));
+            if (!success) return attemptedTick == player.tickCount ? Result.FAILED : Result.DEFERRED;
+            return Result.SUCCESS;
         } finally {
             player.setYRot(yaw);
             player.setXRot(pitch);
         }
     }
 
-    private boolean interact(Minecraft minecraft, Request request, InteractionHand hand, ItemStack stack) {
-        final LocalPlayer player = minecraft.player;
-        final Placement placement = request.placement();
+    static boolean positionMatches(@Nullable Vec3 reported, Vec3 current) {
+        // LocalPlayer.sendPosition omits position changes up to this distance.
+        return reported != null && reported.distanceToSqr(current) <= Mth.square(2.0E-4);
+    }
+
+    private @Nullable BlockHitResult pick(LocalPlayer player, Request request, ItemStack stack) {
         final double range = request.range();
-        final HitResult ray = stack.getItem() instanceof BlockItem
+        final HitResult ray = stack.getItem() instanceof BlockItem && !request.usesCurrentAim()
                 ? LocalPlayer.pick(player, range, player.entityInteractionRange(), 1F)
                 : player.raycastHitResult(1F, player);
-        if (!(ray instanceof BlockHitResult hit) || hit.isWorldBorderHit()) return false;
+        if (!(ray instanceof BlockHitResult hit) || hit.isWorldBorderHit()) return null;
 
         // An empty bucket picks up the source, but the normal crosshair can hit the block behind it.
         final boolean collecting = stack.is(Items.BUCKET);
         final BlockHitResult clicked = collecting
-                ? Item.getPlayerPOVHitResult(minecraft.level, player, ClipContext.Fluid.SOURCE_ONLY) : hit;
-        // The server checks the clicked block's bounding box with a one-block allowance.
-        if (!placement.matches(clicked) || !player.isWithinBlockInteractionRange(clicked.getBlockPos(), 1)
-                || !minecraft.level.getWorldBorder().isWithinBounds(clicked.getBlockPos())) return false;
-        if (!collecting && !player.getEyePosition().closerThan(hit.getLocation(), range)) return false;
+                ? Item.getPlayerPOVHitResult(player.level(), player, ClipContext.Fluid.SOURCE_ONLY) : hit;
+        // Use vanilla reach for the current crosshair. Follow-up plans also have a configured range.
+        if (!request.placement().matches(clicked) || !player.isWithinBlockInteractionRange(clicked.getBlockPos(),
+                request.usesCurrentAim() ? 0 : 1)
+                || !player.level().getWorldBorder().isWithinBounds(clicked.getBlockPos())) return null;
+        if (!collecting && !player.getEyePosition().closerThan(hit.getLocation(), range)) return null;
+        return hit;
+    }
 
+    private boolean interact(Minecraft minecraft, Request request, InteractionHand hand, ItemStack stack,
+                             BlockHitResult hit) {
+        final LocalPlayer player = minecraft.player;
+        final Placement placement = request.placement();
+        BlockState expected = null;
         if (stack.getItem() instanceof BlockItem block) {
             final BlockPos target = placement.target();
             final BlockPlaceContext context = new BlockPlaceContext(player, hand, stack, hit);
             if (!context.canPlace() || !context.getClickedPos().equals(target)
                     || minecraft.level.isOutsideBuildHeight(target)
                     || !minecraft.level.getWorldBorder().isWithinBounds(target)) return false;
-            final BlockState state = block.getBlock().getStateForPlacement(context);
-            if (state == null || stack.is(Items.LADDER) && state.getValue(LadderBlock.FACING) != placement.face()
-                    || !state.canSurvive(minecraft.level, target)
-                    || !minecraft.level.isUnobstructed(state, target, CollisionContext.placementContext(player)))
+            expected = block.getBlock().getStateForPlacement(context);
+            if (expected == null || stack.is(Items.LADDER) && expected.getValue(LadderBlock.FACING) != placement.face()
+                    || !expected.canSurvive(minecraft.level, target)
+                    || !minecraft.level.isUnobstructed(expected, target, CollisionContext.placementContext(player)))
                 return false;
         }
 
         attemptedTick = player.tickCount;
         final SwingAnimation swing = stack.getInteractAnimation();
+        final int count = stack.getCount();
         InteractionResult result = InteractionResult.PASS;
         if (hit.getType() == HitResult.Type.BLOCK) {
             result = minecraft.gameMode.useItemOn(player, hand, hit);
         }
-        if (result instanceof InteractionResult.Pass && !stack.isEmpty()) {
+        final boolean useItem = result instanceof InteractionResult.Pass && !stack.isEmpty();
+        if (useItem) {
             result = minecraft.gameMode.useItem(player, hand);
         }
         if (!(result instanceof InteractionResult.Success success)) return false;
-        if (success.swingSource() == InteractionResult.SwingSource.PREDICTED) {
+        final boolean predicted = success.swingSource() == InteractionResult.SwingSource.PREDICTED;
+        if (predicted) {
             player.swing(hand, swing, false);
         }
-        if (request.swap() != Mode.SILENT) {
+        final boolean consumed = !stack.isEmpty() && (count != stack.getCount() || player.hasInfiniteMaterials());
+        if (request.swap() != Mode.SILENT && (useItem || predicted && consumed)) {
             player.itemUsed(hand);
+        }
+        if (expected != null) {
+            // A support can consume a successful interaction without placing the held block.
+            if (!minecraft.level.getBlockState(placement.target()).is(expected.getBlock())) return false;
         }
         return true;
     }

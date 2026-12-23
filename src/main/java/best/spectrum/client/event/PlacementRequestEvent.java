@@ -23,8 +23,12 @@ public final class PlacementRequestEvent {
         }
     }
 
+    /** A follow-up reserves this tick's turn for the next click. Otherwise the click and movement share one look. */
     public record Request(Module owner, Placement placement, double range, Mode swap, boolean swapBack, Turn turn,
-                          Function<LocalPlayer, @Nullable Placement> followUp) {
+                          @Nullable Function<LocalPlayer, @Nullable Placement> followUp) {
+        public boolean usesCurrentAim() {
+            return turn.aim() == Aim.SILENT && followUp == null;
+        }
     }
 
     private final LocalPlayer player;

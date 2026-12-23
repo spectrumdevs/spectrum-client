@@ -96,19 +96,24 @@ public final class Clutch extends Module {
                 return;
             }
         }
-        if (event.winner() != null || !canCatch(minecraft, player)) return;
-        final Placement placement = plan(player, true);
+        if (event.winner() != null) return;
+        if (!canCatch(minecraft, player)) {
+            PlacementManager.getInstance().release(this);
+            return;
+        }
+        final Placement placement = plan(player);
         if (placement == null) return;
 
         final boolean pause = pauseConflicts.get();
         final Turn turn = new Turn(Aim.SILENT, pause ? 1 : -1, movementFix.get(), turnSpeed.get(), pause ? 5 : 0);
         event.request(new PlacementRequestEvent.Request(this, placement, player.blockInteractionRange(),
-                swap.get(), true, turn, moved -> plan(moved, false)));
+                swap.get(), true, turn, null));
     }
 
     private boolean canCatch(Minecraft minecraft, LocalPlayer player) {
         return PlacementManager.canUse(minecraft, player) && (!sneakOnly.get() || minecraft.options.keyShift.isDown())
                 && !pressed(minecraft.options.keyAttack) && !pressed(minecraft.options.keyUse)
+                && !pressed(minecraft.options.keySwapOffhand) && !pressed(minecraft.options.keyDrop)
                 && !player.isInWater() && !player.isInLava() && !player.onClimbable() && !player.isInPowderSnow;
     }
 
@@ -116,7 +121,7 @@ public final class Clutch extends Module {
         return key.isDown() || ((KeyMappingAccessor) key).spectrum$pendingClicks() > 0;
     }
 
-    private @Nullable Placement plan(LocalPlayer player, boolean anticipate) {
+    private @Nullable Placement plan(LocalPlayer player) {
         final Inventory inventory = player.getInventory();
         final int slot = HotbarManager.find(inventory, swap.get(), stack ->
                 catchBlock(stack.getItem(), player.level(), player.blockPosition())
@@ -132,7 +137,7 @@ public final class Clutch extends Module {
         if (hit == null) return null;
         final BlockPos target = hit.getBlockPos().relative(hit.getDirection());
         return new Placement(target, hit.getLocation(), hit.getDirection(), inventory.getItem(slot).getItem(), slot,
-                anticipate ? motion.nextEye() : player.getEyePosition());
+                motion.nextEye());
     }
 
     private Motion motion(LocalPlayer player) {
