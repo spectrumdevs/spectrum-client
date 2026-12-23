@@ -15,6 +15,7 @@ import best.spectrum.client.module.impl.player.modules.NoSlow;
 import best.spectrum.client.module.impl.player.modules.Safewalk;
 import best.spectrum.client.module.impl.player.modules.Velocity;
 import best.spectrum.client.module.impl.player.modules.automlg.AutoMLG;
+import best.spectrum.client.module.impl.player.modules.clutch.Clutch;
 
 public final class PlayerRegistry extends ModuleRegistry {
     public PlayerRegistry() {
@@ -22,6 +23,7 @@ public final class PlayerRegistry extends ModuleRegistry {
 
         register(AutoMLG::new);
         register(AutoTool::new);
+        register(Clutch::new);
         register(FastPlace::new);
         register(NoSlow::new);
         register(Safewalk::new);

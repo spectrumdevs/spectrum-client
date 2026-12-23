@@ -12,9 +12,11 @@ import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.impl.client.modules.ClickGUI;
 import best.spectrum.client.module.impl.client.modules.HUD;
 import best.spectrum.client.module.impl.client.modules.UI;
+import best.spectrum.client.module.impl.player.modules.clutch.Clutch;
 import best.spectrum.client.module.input.Keybind;
 import best.spectrum.client.module.setting.Setting;
 import best.spectrum.client.module.setting.SettingGroup;
+import best.spectrum.client.util.inventory.HotbarManager.Mode;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -119,6 +121,12 @@ final class ModuleProfileCodec {
     private static SettingsJsonCodec.Decoded<List<Runnable>> decodeSettings(Module module, JsonElement encoded) {
         final JsonObject settings = objectOrEmpty(encoded);
         final List<Runnable> updates = new ArrayList<>();
+        if (module instanceof Clutch && settings.get("auto-swap") instanceof JsonPrimitive legacy && legacy.isBoolean()) {
+            if (!settings.has("swap")) {
+                settings.addProperty("swap", (legacy.getAsBoolean() ? Mode.NORMAL : Mode.NONE).name());
+            }
+            settings.remove("auto-swap");
+        }
         boolean malformed = encoded != null && !encoded.isJsonObject();
         for (final SettingGroup group : module.groups()) {
             for (final Setting<?> setting : group.settings()) {
