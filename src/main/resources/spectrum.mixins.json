@@ -5,6 +5,7 @@
     "client": [
         "BossHealthOverlayMixin",
         "ChatScreenMixin",
+        "ClientLevelMixin",
         "ClientPackSourceMixin",
         "ClientPacketListenerMixin",
         "CommandSuggestionsMixin",

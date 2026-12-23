@@ -26,6 +26,7 @@ import best.spectrum.client.util.rotation.Rotation;
 import best.spectrum.client.util.rotation.RotationManager;
 import best.spectrum.client.util.rotation.RotationMode;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
@@ -60,6 +61,7 @@ public final class PlacementManager {
     private static final PlacementManager INSTANCE = new PlacementManager();
 
     private final RotationManager rotations = RotationManager.getInstance();
+    private final PlacementPredictions predictions = new PlacementPredictions();
     private @Nullable Vec3 reportedPosition;
     private @Nullable Request active;
     private @Nullable Request returning;
@@ -90,6 +92,13 @@ public final class PlacementManager {
     @Subscribe
     private void onWorldChange(WorldChangeEvent event) {
         reportedPosition = null;
+        predictions.clear();
+    }
+
+    public void blockUpdate(ClientLevel level, BlockPos pos, BlockState state, boolean reconciled) {
+        if (Minecraft.getInstance().level == level) {
+            predictions.update(pos, state.canBeReplaced(), reconciled);
+        }
     }
 
     public static boolean canUse(Minecraft minecraft, LocalPlayer player) {
@@ -288,6 +297,7 @@ public final class PlacementManager {
                 request.usesCurrentAim() ? 0 : 1)
                 || !player.level().getWorldBorder().isWithinBounds(clicked.getBlockPos())) return null;
         if (!collecting && !player.getEyePosition().closerThan(hit.getLocation(), range)) return null;
+        if (stack.getItem() instanceof BlockItem && !predictions.usable(hit.getBlockPos())) return null;
         return hit;
     }
 
@@ -332,6 +342,7 @@ public final class PlacementManager {
         if (expected != null) {
             // A support can consume a successful interaction without placing the held block.
             if (!minecraft.level.getBlockState(placement.target()).is(expected.getBlock())) return false;
+            predictions.placed(placement.target(), hit.getBlockPos());
         }
         return true;
     }
