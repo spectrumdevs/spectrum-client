@@ -26,6 +26,7 @@ import best.spectrum.client.ui.clickgui.screen.ClickGuiScreen;
 import best.spectrum.client.ui.hud.HudLayout;
 import best.spectrum.client.ui.hud.HudWidget;
 import best.spectrum.client.ui.hud.LogoWidget;
+import best.spectrum.client.ui.hud.ModuleListWidget;
 import best.spectrum.client.ui.hud.RearViewWidget;
 import best.spectrum.client.util.ServerTickRate;
 import best.spectrum.client.util.render.GuiCanvas;
@@ -99,6 +100,7 @@ public final class HUD extends Module {
         final List<HudWidget> widgets = new ArrayList<>();
         widgets.add(HudWidget.builder("logo", "Logo").size(66, 66).draw(new LogoWidget()));
         HudIntegrations.register(widgets);
+        widgets.add(new ModuleListWidget().widget());
         widgets.add(HudWidget.builder("fps", "FPS").text("FPS", () -> Integer.toString(Minecraft.getInstance().getFps())));
         widgets.add(HudWidget.builder("tps", "TPS").text("TPS", this::tps));
         widgets.add(HudWidget.builder("player", "Player").size(110, 144).draw((canvas, x, y, width, height) ->

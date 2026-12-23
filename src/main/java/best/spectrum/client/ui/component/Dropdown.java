@@ -644,9 +644,8 @@ public final class Dropdown<T> extends SettingControl {
         if (isTextChoice()) {
             return id;
         }
-        if (registry == null) {
-            final String label = value.toString();
-            return label.equals(id) ? humanize(id.toLowerCase(Locale.ROOT)) : label;
+        if (registry == null && value instanceof Enum<?> choice) {
+            return enumLabel(choice);
         }
         return switch (value) {
             case Block block -> block.getName().getString();
@@ -655,6 +654,11 @@ public final class Dropdown<T> extends SettingControl {
                     humanize(id.substring(id.indexOf(':') + 1))).getString();
             default -> humanize(id.substring(id.indexOf(':') + 1));
         };
+    }
+
+    public static String enumLabel(Enum<?> choice) {
+        final String label = choice.toString();
+        return label.equals(choice.name()) ? humanize(choice.name().toLowerCase(Locale.ROOT)) : label;
     }
 
     private static String humanize(String text) {

@@ -85,6 +85,10 @@ public final class HudWidget {
         return width * displayScale;
     }
 
+    float localWidth() {
+        return width;
+    }
+
     public float height() {
         return height * displayScale;
     }
