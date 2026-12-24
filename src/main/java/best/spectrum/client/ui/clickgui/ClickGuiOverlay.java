@@ -649,6 +649,10 @@ public final class ClickGuiOverlay {
         }
     }
 
+    public boolean capturesInput() {
+        return focus == search || ownsOpener();
+    }
+
     private boolean ownsOpener() {
         return capture != null || focus != null
                 && (focus.imeBounds() != null || focus.capturesMousePress(MOUSE_BUTTON_MIDDLE));

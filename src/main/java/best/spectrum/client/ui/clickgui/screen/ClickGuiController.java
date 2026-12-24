@@ -68,6 +68,10 @@ public final class ClickGuiController {
         return session != null;
     }
 
+    public static boolean capturesInput() {
+        return session != null && (session.isClosing() || overlay.capturesInput());
+    }
+
     public static float switcherHeightPixels() {
         return isActive() ? overlay.switcherHeightPixels() : 0;
     }
