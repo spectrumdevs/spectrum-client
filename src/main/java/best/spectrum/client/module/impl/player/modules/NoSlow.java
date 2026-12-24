@@ -19,7 +19,7 @@ import java.util.EnumSet;
 
 public final class NoSlow extends Module {
     private enum Mode {
-        VANILLA
+        VANILLA, GRIM
     }
 
     private enum Action {
@@ -39,15 +39,27 @@ public final class NoSlow extends Module {
             .description("Allow sprinting during selected actions. Disable to walk instead.")
             .defaultValue(true)
             .build();
+    private int grimJumpTick;
 
     public NoSlow() {
         super("NoSlow", "Remove movement slowdown while using items");
         addSettings(mode, actions, sprint);
     }
 
-    public boolean removesSlowdown(ItemStack stack) {
+    public boolean appliesTo(ItemStack stack) {
+        return actions.get().contains(actionFor(stack));
+    }
+
+    public boolean removesSlowdown(int tick, boolean jumping) {
         return switch (mode.get()) {
-            case VANILLA -> actions.get().contains(actionFor(stack));
+            case VANILLA -> true;
+            case GRIM -> {
+                // Anchor alternation to takeoff so the following tick always takes slowdown.
+                if (jumping) {
+                    grimJumpTick = tick;
+                }
+                yield ((tick - grimJumpTick) & 1) == 0;
+            }
         };
     }
 

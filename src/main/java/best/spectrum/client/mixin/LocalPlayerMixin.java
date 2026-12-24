@@ -136,7 +136,13 @@ abstract class LocalPlayerMixin {
 
     @ModifyReturnValue(method = "itemUseSpeedMultiplier", at = @At("RETURN"))
     private float spectrum$itemUseSpeed(float multiplier) {
-        return multiplier < 1F && spectrum$noSlow() != null ? 1F : multiplier;
+        final NoSlow noSlow = spectrum$noSlow();
+        if (multiplier >= 1F || noSlow == null) return multiplier;
+
+        final LocalPlayer player = (LocalPlayer) (Object) this;
+        final boolean jumping = player.onGround() && player.input.keyPresses.jump() && player.noJumpDelay == 0
+                && !player.isInLiquid();
+        return noSlow.removesSlowdown(player.tickCount, jumping) ? 1F : multiplier;
     }
 
     @ModifyReturnValue(method = "isSlowDueToUsingItem", at = @At("RETURN"))
@@ -157,7 +163,7 @@ abstract class LocalPlayerMixin {
         final LocalPlayer player = (LocalPlayer) (Object) this;
         if (!player.isUsingItem()) return null;
         return ModuleManager.getInstance().active(NoSlow.class)
-                .filter(noSlow -> noSlow.removesSlowdown(player.getUseItem())).orElse(null);
+                .filter(noSlow -> noSlow.appliesTo(player.getUseItem())).orElse(null);
     }
 
     @ModifyExpressionValue(method = "aiStep", at = @At(value = "FIELD",
