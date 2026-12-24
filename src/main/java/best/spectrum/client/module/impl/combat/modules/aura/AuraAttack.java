@@ -65,7 +65,7 @@ final class AuraAttack {
     }
 
     static boolean allowsWeapon(ItemStack stack, AuraSettings settings) {
-        if (stack.is(ItemTags.SPEARS) || stack.has(DataComponents.PIERCING_WEAPON)) return false;
+        if (stack.has(DataComponents.PIERCING_WEAPON)) return false;
         if (!settings.requireWeapon.get()) return true;
 
         final Set<AuraSettings.Weapon> weapons = settings.weapons.get();
