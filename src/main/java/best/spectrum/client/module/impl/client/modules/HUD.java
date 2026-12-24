@@ -52,6 +52,7 @@ import net.minecraft.client.gui.screens.social.SocialInteractionsScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 
+import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -94,6 +95,7 @@ public final class HUD extends Module {
     private final PlayerRenderer player = new PlayerRenderer();
     private final RearViewWidget rearView = new RearViewWidget();
     private final HudLayout layout;
+    private Rectangle playerList;
 
     public HUD() {
         super("HUD", "Show the Spectrum HUD in game. Arrange widgets in HUD Editor.", true);
@@ -127,9 +129,19 @@ public final class HUD extends Module {
         return GuiViewport.of(window, scale.get());
     }
 
+    public void includePlayerList(int left, int top, int right, int bottom) {
+        final int pixels = Minecraft.getInstance().getWindow().getGuiScale();
+        if (playerList == null) {
+            playerList = new Rectangle(left * pixels, top * pixels, (right - left) * pixels, (bottom - top) * pixels);
+        } else {
+            playerList.add(left * pixels, top * pixels);
+            playerList.add(right * pixels, bottom * pixels);
+        }
+    }
+
     public void draw(GuiCanvas canvas, boolean preview, float opacity, HudWidget dragged) {
         layout.draw(canvas, preview, ConfigManager.getInstance().clickGuiSettings().animationsEnabled(),
-                opacity, dragged, margin.get(), padding.get(), hotbarHeight(canvas));
+                opacity, dragged, margin.get(), padding.get(), hotbarHeight(canvas), preview ? null : playerList);
     }
 
     public int bossBarOffset() {
@@ -165,6 +177,7 @@ public final class HUD extends Module {
 
     @Subscribe
     private void onFrameStart(FrameStartEvent event) {
+        playerList = null;
         final Minecraft client = event.client();
         if (client.level == null || !rearView.widget().placement().visible() || isHidden(client)) return;
         if (hideIn.get().contains(HideIn.F1) && client.gui.hud.isHidden()) return;

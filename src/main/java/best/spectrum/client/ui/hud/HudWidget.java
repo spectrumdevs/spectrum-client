@@ -19,6 +19,7 @@ import best.spectrum.client.util.render.GuiCanvas;
 import best.spectrum.client.util.render.font.FontRenderer;
 import org.joml.Matrix3x2fStack;
 
+import java.awt.Rectangle;
 import java.util.List;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -169,7 +170,7 @@ public final class HudWidget {
     }
 
     @SuppressWarnings("try")
-    void draw(GuiCanvas canvas, AnimationManager animations, float opacity, boolean dragging) {
+    void draw(GuiCanvas canvas, AnimationManager animations, float opacity, boolean dragging, Rectangle playerList) {
         final float reveal = animations.animate(this, active(), Motion.REVEAL);
         if (!available || reveal == 0 || dragging) {
             animations.remove(horizontal);
@@ -191,6 +192,14 @@ public final class HudWidget {
                 : region.bottom ? canvas.height() - insetY - targetHeight() : insetY;
         x = canvas.snap(animations.animate(horizontal, targetX, Motion.REVEAL));
         y = canvas.snap(animations.animate(vertical, targetY, Motion.REVEAL));
+
+        // Check the animated slot in framebuffer pixels so touching edges stay visible at fractional HUD scales.
+        if (playerList != null) {
+            final float pixels = canvas.viewport().pixelScale();
+            if (playerList.intersects(Math.round(x * pixels), Math.round(y * pixels),
+                    width() * pixels, height() * pixels)) return;
+        }
+
         canvas.opacity(opacity * reveal);
         final Matrix3x2fStack pose = canvas.graphics().pose();
         pose.pushMatrix().translate(x, y).scale(displayScale);

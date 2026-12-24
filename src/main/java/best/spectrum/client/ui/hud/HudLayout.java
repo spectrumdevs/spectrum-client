@@ -10,6 +10,7 @@ package best.spectrum.client.ui.hud;
 import best.spectrum.client.util.animation.AnimationManager;
 import best.spectrum.client.util.render.GuiCanvas;
 
+import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -203,11 +204,11 @@ public final class HudLayout {
     }
 
     public void draw(GuiCanvas canvas, boolean preview, boolean animate, float opacity, HudWidget dragged,
-                     float margin, float padding, float hotbarHeight) {
+                     float margin, float padding, float hotbarHeight, Rectangle playerList) {
         animations.beginFrame(animate);
         arrange(canvas.width(), canvas.height(), preview, animate, dragged, margin, padding, hotbarHeight);
         for (final HudWidget widget : drawOrder) {
-            widget.draw(canvas, animations, opacity, widget == dragged);
+            widget.draw(canvas, animations, opacity, widget == dragged, playerList);
         }
         canvas.opacity(opacity);
     }
