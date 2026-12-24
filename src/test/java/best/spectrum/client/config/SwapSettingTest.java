@@ -15,7 +15,6 @@ import best.spectrum.client.module.impl.player.PlayerRegistry;
 import best.spectrum.client.module.setting.EnumSetting;
 import best.spectrum.client.module.setting.Setting;
 import best.spectrum.client.util.inventory.HotbarManager.Mode;
-import com.google.gson.JsonObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -46,17 +45,17 @@ class SwapSettingTest {
     }
 
     @Test
-    void legacyClutchProfilesAndClonesKeepTheirSelectionOnSave(@TempDir Path directory) throws IOException {
+    void profilesAndClonesKeepTheirSwapSelectionOnSave(@TempDir Path directory) throws IOException {
         final ConfigManager config = new ConfigManager(directory, modules);
         final Path file = directory.resolve("config.json");
         Files.writeString(file, """
                 {
                   "auto-tool": {"settings": {"swap": "NONE", "tick-delay": 12}},
                   "auto-mlg": {"settings": {"swap": "NONE"}},
-                  "clutch": {"settings": {"auto-swap": false}},
+                  "clutch": {"settings": {"swap": "NONE"}},
                   "clones": [
-                    {"source": "clutch", "number": 1, "settings": {"auto-swap": true}},
-                    {"source": "clutch", "number": 2, "settings": {"swap": "SILENT", "auto-swap": false}}
+                    {"source": "clutch", "number": 1, "settings": {"swap": "NORMAL"}},
+                    {"source": "clutch", "number": 2, "settings": {"swap": "SILENT"}}
                   ]
                 }
                 """);
@@ -73,11 +72,6 @@ class SwapSettingTest {
         assertEquals(Mode.NONE, setting("auto-tool", "swap").get());
         assertFalse(setting("auto-tool", "tick-delay").isVisible());
         assertEquals(12, setting("auto-tool", "tick-delay").get());
-
-        final JsonObject saved = JsonFile.read(file);
-        assertFalse(saved.getAsJsonObject("clutch").getAsJsonObject("settings").has("auto-swap"));
-        saved.getAsJsonArray("clones").forEach(clone ->
-                assertFalse(clone.getAsJsonObject().getAsJsonObject("settings").has("auto-swap")));
     }
 
     private Setting<?> setting(String module, String id) {

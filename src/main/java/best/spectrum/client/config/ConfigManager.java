@@ -152,24 +152,21 @@ public final class ConfigManager {
         }
 
         restoreClient();
-        final JsonFile active = JsonFile.readForUpdate(activeFile);
-        final JsonFile clickGuiFile = JsonFile.readForUpdate(clickGui.path());
         try {
-            hud.restore(clickGuiFile.encoded().get(ClickGuiConfig.LEGACY_HUD),
-                    legacyHudSettings(active));
+            hud.restore();
         } catch (IOException failure) {
             LOGGER.error("Could not restore HUD config at {}", hud.path(), failure);
         }
         try {
-            clickGui.restore(clickGuiFile, hud.isPersisted());
+            clickGui.restore();
         } catch (IOException failure) {
             LOGGER.error("Could not restore ClickGUI config at {}", clickGui.path(), failure);
         }
 
+        final JsonFile active = JsonFile.readForUpdate(activeFile);
         final Profile profile = profiles.decode(active.encoded(), true);
         applyModules(profile);
-        if (active.needsRepair(profile.malformed()) || active.encoded().has(clickGuiSettings.id())
-                || hud.isPersisted() && legacyHudSettings(active) != null) {
+        if (active.needsRepair(profile.malformed()) || active.encoded().has(clickGuiSettings.id())) {
             try {
                 writeModules(active, profile);
             } catch (IOException failure) {
@@ -199,10 +196,6 @@ public final class ConfigManager {
             throw new IllegalArgumentException("Config names use a-z, 0-9, - or _.");
         }
         return savedConfigs.resolve(name + JSON_EXTENSION);
-    }
-
-    private JsonElement legacyHudSettings(JsonFile file) {
-        return file.encoded().get(hudModule.id()) instanceof JsonObject hudEntry ? hudEntry.get("settings") : null;
     }
 
     private List<String> applyModules(Profile profile) {
@@ -269,7 +262,7 @@ public final class ConfigManager {
 
     private void saveClickGuiAndLog(boolean reportInChat) {
         try {
-            clickGui.save(hud.isPersisted());
+            clickGui.save();
         } catch (IOException failure) {
             LOGGER.warn("Could not write ClickGUI config to {}", clickGui.path(), failure);
             if (reportInChat) {
@@ -305,9 +298,6 @@ public final class ConfigManager {
 
     private void writeModules(JsonFile file, Profile profile) throws IOException {
         file.encoded().remove(clickGuiSettings.id());
-        if (hud.isPersisted() && file.encoded().get(hudModule.id()) instanceof JsonObject hudEntry) {
-            hudEntry.remove("settings");
-        }
         profiles.encode(file.encoded(), profile);
         file.write(profile.malformed());
     }

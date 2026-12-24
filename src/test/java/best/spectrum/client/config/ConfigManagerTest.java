@@ -14,8 +14,11 @@ import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.ModuleRegistry;
 import best.spectrum.client.module.TestModules;
 import best.spectrum.client.module.impl.client.ClientRegistry;
+import best.spectrum.client.module.impl.client.modules.HUD;
 import best.spectrum.client.module.input.Keybind;
 import best.spectrum.client.module.setting.BooleanSetting;
+import best.spectrum.client.ui.hud.HudLayout.Flow;
+import best.spectrum.client.ui.hud.HudWidget;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
 import org.junit.jupiter.api.AfterEach;
@@ -204,27 +207,31 @@ class ConfigManagerTest {
     }
 
     @Test
-    void migratesLegacyHudAndRetainsWidgetsFromAbsentMods() throws IOException {
-        final Path clickGui = directory.resolve("clickgui.json");
-        Files.writeString(clickGui, """
-                {"hud": {"order": ["xaero"], "widgets": {"xaero": {"visible": true}}}}
-                """);
-        Files.writeString(active, """
-                {"hud": {"settings": {"margin": 22}}, "ui": {"settings": {"size": 9.9}}}
+    void savesWidgetFlowAndRetainsWidgetsFromAbsentMods() throws IOException {
+        final Path file = directory.resolve("hud.json");
+        Files.writeString(file, """
+                {
+                  "settings": {"margin": 22},
+                  "order": ["xaero", "logo"],
+                  "widgets": {
+                    "xaero": {"visible": true},
+                    "logo": {"visible": true, "region": "TOP_LEFT", "flow": "ROW"}
+                  }
+                }
                 """);
 
         config.restoreStartup();
+        final HudWidget logo = modules.find(HUD.class).orElseThrow().layout().widgets().stream()
+                .filter(widget -> widget.id().equals("logo")).findFirst().orElseThrow();
+        assertEquals(Flow.ROW, logo.placement().flow());
+        logo.place(logo.placement().withFlow(Flow.COLUMN));
+        config.saveClickGuiState(config.clickGuiState());
 
-        final JsonObject hud = JsonFile.read(directory.resolve("hud.json"));
+        final JsonObject hud = JsonFile.read(file);
         assertEquals(22, hud.getAsJsonObject("settings").get("margin").getAsInt());
         assertEquals("xaero", hud.getAsJsonArray("order").get(0).getAsString());
         assertTrue(hud.getAsJsonObject("widgets").getAsJsonObject("xaero").get("visible").getAsBoolean());
-        assertFalse(JsonFile.read(clickGui).has("hud"));
-        final JsonObject profile = JsonFile.read(active);
-        assertFalse(profile.getAsJsonObject("hud").has("settings"));
-        final JsonObject font = profile.getAsJsonObject("ui").getAsJsonObject("settings");
-        assertFalse(font.has("size"));
-        assertEquals(110, font.get("font-scale").getAsInt());
+        assertEquals("COLUMN", hud.getAsJsonObject("widgets").getAsJsonObject("logo").get("flow").getAsString());
     }
 
     private String readOnlyBackup() throws IOException {

@@ -11,11 +11,8 @@ import best.spectrum.client.module.Module;
 import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.impl.client.modules.ClickGUI;
 import best.spectrum.client.module.impl.client.modules.HUD;
-import best.spectrum.client.module.impl.client.modules.UI;
-import best.spectrum.client.module.impl.player.modules.clutch.Clutch;
 import best.spectrum.client.module.setting.Setting;
 import best.spectrum.client.module.setting.SettingGroup;
-import best.spectrum.client.util.inventory.HotbarManager.Mode;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -117,22 +114,10 @@ final class ModuleProfileCodec {
 
     private static boolean decodeSettings(Module module, JsonElement encoded, List<Runnable> updates) {
         final JsonObject settings = objectOrEmpty(encoded);
-        if (module instanceof Clutch && settings.get("auto-swap") instanceof JsonPrimitive legacy && legacy.isBoolean()) {
-            if (!settings.has("swap")) {
-                settings.addProperty("swap", (legacy.getAsBoolean() ? Mode.NORMAL : Mode.NONE).name());
-            }
-            settings.remove("auto-swap");
-        }
         boolean malformed = encoded != null && !encoded.isJsonObject();
         for (final SettingGroup group : module.groups()) {
             for (final Setting<?> setting : group.settings()) {
-                JsonElement value = settings.get(setting.id());
-                // Older profiles expressed Minecraft's font size relative to a nine-unit line.
-                if (value == null && module instanceof UI && setting.id().equals("font-scale")
-                        && settings.get("size") instanceof JsonPrimitive size && size.isNumber()) {
-                    value = new JsonPrimitive(Math.round(size.getAsDouble() * 100 / 9));
-                }
-                malformed |= decodeSetting(setting, value, updates);
+                malformed |= decodeSetting(setting, settings.get(setting.id()), updates);
             }
         }
         return malformed;
@@ -151,10 +136,6 @@ final class ModuleProfileCodec {
     }
 
     void encode(JsonObject target, Profile previous) {
-        if (target.get("ui") instanceof JsonObject ui && ui.get("settings") instanceof JsonObject font) {
-            font.remove("size");
-        }
-
         final JsonObject encoded = new JsonObject();
         final JsonArray clones = new JsonArray();
         for (final Module module : modules.modules()) {

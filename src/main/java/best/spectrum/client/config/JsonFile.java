@@ -114,10 +114,6 @@ record JsonFile(Path path, JsonObject encoded, FileStatus status) {
         UNREADABLE
     }
 
-    boolean isMissing() {
-        return status == FileStatus.MISSING;
-    }
-
     boolean needsRepair(boolean malformed) {
         return status != FileStatus.PRESENT || malformed;
     }
