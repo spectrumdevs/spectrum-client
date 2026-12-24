@@ -13,6 +13,7 @@ import best.spectrum.client.module.impl.combat.modules.AntiBot;
 import best.spectrum.client.module.impl.combat.modules.Criticals;
 import best.spectrum.client.module.impl.combat.modules.KeepSprint;
 import best.spectrum.client.module.impl.combat.modules.aura.Aura;
+import best.spectrum.client.module.impl.combat.modules.backtrack.Backtrack;
 import best.spectrum.client.module.impl.combat.modules.spearkill.SpearKill;
 
 public final class CombatRegistry extends ModuleRegistry {
@@ -21,6 +22,7 @@ public final class CombatRegistry extends ModuleRegistry {
 
         register(AntiBot::new);
         register(Aura::new);
+        register(Backtrack::new);
         register(Criticals::new);
         register(KeepSprint::new);
         register(SpearKill::new);

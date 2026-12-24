@@ -15,10 +15,12 @@ import best.spectrum.client.module.ModuleRegistry;
 import best.spectrum.client.module.TestModules;
 import best.spectrum.client.module.impl.client.ClientRegistry;
 import best.spectrum.client.module.impl.client.modules.HUD;
+import best.spectrum.client.module.impl.combat.modules.backtrack.Backtrack;
 import best.spectrum.client.module.impl.player.PlayerRegistry;
 import best.spectrum.client.module.impl.render.modules.Animations;
 import best.spectrum.client.module.setting.BooleanSetting;
 import best.spectrum.client.module.setting.EnumSetting;
+import best.spectrum.client.module.setting.IntSetting;
 import best.spectrum.client.module.setting.Setting;
 import best.spectrum.client.ui.hud.HudLayout.Flow;
 import best.spectrum.client.ui.hud.HudLayout.Placement;
@@ -34,6 +36,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ModuleListWidgetTest {
     private final ModuleManager modules = TestModules.create(new ClientRegistry(), new PlayerRegistry(),
+            new ModuleRegistry(ModuleCategory.COMBAT) {
+                {
+                    register(Backtrack::new);
+                }
+            },
             new ModuleRegistry(ModuleCategory.RENDER) {
                 {
                     register(Animations::new);
@@ -109,6 +116,20 @@ class ModuleListWidgetTest {
         assertEquals(List.of("AutoMLG", "FastPlace"), labels());
         widget.reset();
         assertEquals(List.of("AutoMLG [None]", "FastPlace"), labels());
+    }
+
+    @Test
+    void showsTheCurrentDelayInPlaceOfBacktracksTargetMode() {
+        final Backtrack backtrack = modules.find(Backtrack.class).orElseThrow();
+        modules.setEnabled(backtrack, true);
+        final IntSetting delay = (IntSetting) backtrack.groups().getFirst().settings().stream()
+                .filter(setting -> setting.id().equals("delay")).findFirst().orElseThrow();
+        delay.set(250);
+        assertEquals(List.of("Backtrack [250ms]"), labels());
+        delay.set(350);
+        assertEquals(List.of("Backtrack [350ms]"), labels());
+        ((BooleanSetting) setting("show-modes")).set(false);
+        assertEquals(List.of("Backtrack"), labels());
     }
 
     @Test

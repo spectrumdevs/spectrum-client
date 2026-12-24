@@ -12,6 +12,8 @@ accessible class net/minecraft/client/renderer/feature/TextFeatureRenderer$Glyph
 accessible field net/minecraft/client/renderer/feature/TextFeatureRenderer$GlyphRenderer displayMode Lnet/minecraft/client/gui/Font$DisplayMode;
 
 accessible method net/minecraft/client/renderer/rendertype/RenderType create (Ljava/lang/String;Lnet/minecraft/client/renderer/rendertype/RenderSetup;)Lnet/minecraft/client/renderer/rendertype/RenderType;
+accessible method net/minecraft/client/renderer/entity/player/AvatarRenderer setupRotations (Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;FF)V
+accessible method net/minecraft/client/renderer/entity/player/AvatarRenderer scale (Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;)V
 
 # Account-bound state created by Minecraft at startup.
 accessible field net/minecraft/client/Minecraft pendingConnection Lnet/minecraft/network/Connection;

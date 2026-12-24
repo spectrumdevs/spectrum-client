@@ -23,12 +23,14 @@ import best.spectrum.client.util.animation.AnimationManager.Motion;
 import best.spectrum.client.util.render.GuiCanvas;
 import best.spectrum.client.util.render.font.FontRenderer;
 import net.minecraft.util.ARGB;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 public final class ModuleListWidget implements HudWidget.Painter {
     private enum Order {
@@ -47,7 +49,7 @@ public final class ModuleListWidget implements HudWidget.Painter {
             .description("Sort from longest to shortest or shortest to longest, including visible modes.")
             .defaultValue(Order.LONGEST_TO_SHORTEST).build();
     private final BooleanSetting showModes = BooleanSetting.builder("show-modes")
-            .defaultValue(true).description("Show the first mode setting after each module name.").build();
+            .defaultValue(true).description("Show each module's mode or status after its name.").build();
     private final BooleanSetting hideRender = BooleanSetting.builder("hide-render-modules")
             .defaultValue(true).description("Hide modules from the Render category.").build();
     private final HudWidget widget = HudWidget.builder("module-list", "Module List").at(Region.TOP_RIGHT).draw(this);
@@ -79,7 +81,7 @@ public final class ModuleListWidget implements HudWidget.Painter {
             if (category == ModuleCategory.CLIENT || (category == ModuleCategory.RENDER && hideRender.get())) continue;
 
             final Row row = visible.computeIfAbsent(module, key -> new Row(key.name()));
-            row.measure(showModes.get() ? firstMode(module) : null);
+            row.measure(showModes.get() ? module : null);
             rows.add(row);
         }
         if (visible.size() != rows.size()) {
@@ -150,6 +152,7 @@ public final class ModuleListWidget implements HudWidget.Painter {
         final String name;
         private final Object slide = new Object();
         private Enum<?> mode;
+        private @Nullable String status;
         private int fontRevision = -1;
         String suffix;
         private float nameWidth;
@@ -161,11 +164,17 @@ public final class ModuleListWidget implements HudWidget.Painter {
             this.name = name;
         }
 
-        private void measure(Enum<?> mode) {
-            if (this.mode == mode && fontRevision == FontRenderer.revision()) return;
+        private void measure(@Nullable Module module) {
+            final String status = module == null ? null : module.hudSuffix();
+            final Enum<?> mode = module == null || status != null ? null : firstMode(module);
+            if (this.mode == mode && Objects.equals(this.status, status)
+                    && fontRevision == FontRenderer.revision()) return;
+
             this.mode = mode;
+            this.status = status;
             fontRevision = FontRenderer.revision();
-            suffix = mode == null ? "" : " [" + Dropdown.enumLabel(mode) + "]";
+            final String label = mode == null ? status : Dropdown.enumLabel(mode);
+            suffix = label == null ? "" : " [" + label + "]";
             nameWidth = FontRenderer.width(name, HudText.SIZE, HudText.WEIGHT);
             width = nameWidth + FontRenderer.width(suffix, HudText.SIZE, HudText.WEIGHT);
         }
@@ -182,7 +191,7 @@ public final class ModuleListWidget implements HudWidget.Painter {
             final float left = edge + left(right);
             final float opacity = Math.min(1, progress * 3);
             canvas.text(name, left, baseline, HudText.SIZE, HudText.WEIGHT, ARGB.white(opacity));
-            if (mode != null) {
+            if (!suffix.isEmpty()) {
                 canvas.text(suffix, left + nameWidth, baseline, HudText.SIZE, HudText.WEIGHT,
                         ARGB.color(opacity, HudText.LABEL));
             }

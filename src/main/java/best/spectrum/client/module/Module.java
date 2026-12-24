@@ -13,6 +13,7 @@ import best.spectrum.client.module.setting.EnumSetting;
 import best.spectrum.client.module.setting.KeybindSetting;
 import best.spectrum.client.module.setting.Setting;
 import best.spectrum.client.module.setting.SettingGroup;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -134,6 +135,11 @@ public abstract class Module {
 
     public final String description() {
         return description;
+    }
+
+    /** Return null to display the first mode in the module list. */
+    public @Nullable String hudSuffix() {
+        return null;
     }
 
     public final ModuleCategory category() {
