@@ -17,6 +17,7 @@ import best.spectrum.client.event.PostHotbarInputEvent;
 import best.spectrum.client.event.TickEvent;
 import best.spectrum.client.event.WorldChangeEvent;
 import best.spectrum.client.module.ModuleManager;
+import best.spectrum.client.module.impl.combat.modules.Criticals;
 import best.spectrum.client.module.impl.player.modules.FastPlace;
 import best.spectrum.client.module.input.BindCapture;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
@@ -48,6 +49,7 @@ public abstract class MinecraftMixin {
     @Shadow protected int missTime;
     @Shadow protected abstract boolean startAttack();
     @Unique private boolean spectrum$handledInput;
+    @Unique private boolean spectrum$moduleAttack;
 
     @Inject(method = "createTitle", at = @At("HEAD"), cancellable = true)
     private void spectrum$setWindowTitle(CallbackInfoReturnable<String> callback) {
@@ -95,6 +97,7 @@ public abstract class MinecraftMixin {
         final HitResult previous = minecraft.hitResult;
         final int delay = missTime;
         try {
+            spectrum$moduleAttack = true;
             minecraft.hitResult = hit;
             // tick sets this sentinel while a screen owns input. Leave normal miss penalties intact.
             if (minecraft.gui.screen() != null && delay == 10000) {
@@ -102,8 +105,23 @@ public abstract class MinecraftMixin {
             }
             startAttack();
         } finally {
+            spectrum$moduleAttack = false;
             minecraft.hitResult = previous;
             missTime = delay;
+        }
+    }
+
+    // Cancelling in gameMode.attack would still let startAttack swing and send a punch.
+    @Inject(method = "startAttack", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;attack(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/entity/Entity;)V"),
+            cancellable = true)
+    private void spectrum$deferAttack(CallbackInfoReturnable<Boolean> callback) {
+        final Criticals criticals = ModuleManager.getInstance().active(Criticals.class).orElse(null);
+        if (criticals == null) return;
+        final Minecraft minecraft = (Minecraft) (Object) this;
+        if (minecraft.hitResult instanceof EntityHitResult hit
+                && criticals.deferAttack(minecraft.player, hit.getEntity(), spectrum$moduleAttack)) {
+            callback.setReturnValue(false);
         }
     }
 
