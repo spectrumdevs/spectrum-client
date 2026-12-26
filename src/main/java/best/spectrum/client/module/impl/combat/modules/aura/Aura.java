@@ -19,7 +19,9 @@ import best.spectrum.client.module.setting.SettingGroup;
 import best.spectrum.client.util.placement.PlacementManager;
 import best.spectrum.client.util.rotation.RotationManager;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.phys.EntityHitResult;
 import org.jspecify.annotations.Nullable;
 
@@ -34,7 +36,8 @@ public final class Aura extends Module {
     public Aura() {
         super("Aura", "Aim at nearby targets and attack when in reach");
 
-        addSettings(settings.mode, settings.priority, settings.attackRange, settings.aimRange, settings.fov);
+        addSettings(settings.mode, settings.priority, settings.attackRange, settings.walls, settings.wallRange,
+                settings.aimRange, settings.fov);
         addGroup(SettingGroup.builder("attacks")
                 .add(settings.hitDelay).add(settings.cps)
                 .add(settings.requireWeapon).add(settings.weapons)
@@ -63,7 +66,8 @@ public final class Aura extends Module {
         if (PlacementManager.getInstance().takesPriorityOver(0) || !canTarget(minecraft)) return;
 
         attack.beginTick(minecraft);
-        final AuraTargeting.Selection selection = AuraTargeting.select(event.player(), settings, attack.lastAttackedId());
+        final AuraTargeting.Selection selection = AuraTargeting.select(event.player(), settings, attack.lastAttackedId(),
+                rotations.lastSent());
         hasBlockTarget = selection.hasBlockTarget();
         target = selection.target();
         if (target != null) {
@@ -74,7 +78,13 @@ public final class Aura extends Module {
 
     private boolean canTarget(Minecraft minecraft) {
         return RotationManager.canRotate(minecraft) && minecraft.getCameraEntity() == minecraft.player
+                && !pausedInContainer(minecraft)
                 && AuraAttack.allowsWeapon(minecraft.player.getMainHandItem(), settings);
+    }
+
+    private boolean pausedInContainer(Minecraft minecraft) {
+        return settings.disableInContainers.get() && (minecraft.gui.screen() instanceof AbstractContainerScreen<?>
+                || minecraft.player.containerMenu.containerId > InventoryMenu.CONTAINER_ID);
     }
 
     private boolean hasTarget(Minecraft minecraft) {
@@ -109,7 +119,7 @@ public final class Aura extends Module {
         final RotationManager rotations = RotationManager.getInstance();
         if (!rotations.owns(this)) return;
         final Minecraft minecraft = event.minecraft();
-        // The hotbar can change between the pre-pick request and this input phase.
+        // The hotbar or screen can change between the pre-pick request and this input phase.
         if (!hasTarget(minecraft)) {
             rotations.release(this);
             return;

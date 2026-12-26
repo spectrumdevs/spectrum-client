@@ -34,8 +34,13 @@ final class AuraSettings {
             .description("Hurttime falls back to distance with 1.9 Hit Delay")
             .defaultValue(Priority.DISTANCE).visibleWhen(() -> mode.get() == Mode.SINGLE).build();
     final DoubleSetting attackRange = DoubleSetting.builder("attack-range")
-            .description("Maximum hit distance, limited by weapon reach")
+            .description("Maximum clear hit distance, limited by weapon reach")
             .defaultValue(3D).bounds(0D, 6D).onChange(this::constrainRanges).build();
+    final BooleanSetting walls = BooleanSetting.builder("walls")
+            .description("Allow attacks through blocks").defaultValue(false).build();
+    final DoubleSetting wallRange = DoubleSetting.builder("wall-range")
+            .description("Maximum hit distance through blocks, limited by weapon reach")
+            .defaultValue(3D).bounds(0D, 6D).visibleWhen(walls::get).build();
     final DoubleSetting aimRange = DoubleSetting.builder("aim-range")
             .description("Start aiming at this distance or closer")
             .defaultValue(4D).bounds(0D, 6D).onChange(this::constrainRanges).build();
@@ -58,7 +63,7 @@ final class AuraSettings {
     final BooleanSetting disableOnWorldChange = BooleanSetting.builder("disable-on-world-change")
             .defaultValue(true).build();
     final BooleanSetting disableInContainers = BooleanSetting.builder("disable-in-containers")
-            .description("Pause attacks while a server container is open").defaultValue(true).build();
+            .description("Pause Aura in inventory and container screens").defaultValue(true).build();
 
     final EnumMultiSelectSetting<Target> targets = EnumMultiSelectSetting.builder("targets", Target.class)
             .defaultValue(Set.of(Target.PLAYERS, Target.HOSTILES)).build();
@@ -84,6 +89,10 @@ final class AuraSettings {
             .defaultValue(AutoBlock.NONE).build();
     final DoubleSetting autoBlockRange = DoubleSetting.builder("autoBlock-range")
             .defaultValue(4D).bounds(0D, 6D).visibleWhen(() -> autoBlock.get() != AutoBlock.NONE).build();
+
+    double wallReach() {
+        return walls.get() ? wallRange.get() : 0D;
+    }
 
     private void constrainRanges() {
         if (aimRange.get() < attackRange.get()) {
