@@ -123,7 +123,9 @@ abstract class ClientPacketListenerMixin {
                                              @Share("teleport") LocalRef<TeleportEvent> teleport) {
         Vec3 previous = entity.position();
         boolean result = original.call(change, relatives, entity, interpolate);
-        teleport.set(new TeleportEvent((LocalPlayer) entity, previous, entity.position()));
+        if (entity instanceof LocalPlayer player) {
+            teleport.set(new TeleportEvent(player, previous, entity.position()));
+        }
         return result;
     }
 
