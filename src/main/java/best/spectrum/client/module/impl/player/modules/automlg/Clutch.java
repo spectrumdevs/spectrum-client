@@ -31,6 +31,7 @@ import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.LiquidBlockContainer;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -193,8 +194,10 @@ record Clutch(BlockPos landing, BlockPos target, Vec3 point, @Nullable Direction
         final BlockState state = player.level().getBlockState(anchor);
         if (!player.level().getWorldBorder().isWithinBounds(target)
                 || state.isAir() || state.canBeReplaced() || state.hasBlockEntity()
-                || state.getMenuProvider(player.level(), anchor) != null
-                || item == Items.WATER_BUCKET && state.getBlock() instanceof LiquidBlockContainer && !player.isShiftKeyDown())
+                || state.getMenuProvider(player.level(), anchor) != null) return null;
+        if (item == Items.WATER_BUCKET && !player.isShiftKeyDown()
+                && state.getBlock() instanceof LiquidBlockContainer container
+                && container.canPlaceLiquid(player, player.level(), anchor, state, Fluids.WATER.defaultFluidState()))
             return null;
 
         final Vec3 eye = player.getEyePosition();
