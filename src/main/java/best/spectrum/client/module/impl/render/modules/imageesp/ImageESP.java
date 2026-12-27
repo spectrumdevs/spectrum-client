@@ -14,6 +14,7 @@ import best.spectrum.client.module.Module;
 import best.spectrum.client.module.setting.BooleanSetting;
 import best.spectrum.client.module.setting.TextSetting;
 import best.spectrum.client.util.ChatFormatter;
+import best.spectrum.client.util.render.BoxProjection;
 import best.spectrum.client.util.render.image.ImageRenderer;
 import best.spectrum.client.util.render.image.ImageSource;
 import net.minecraft.client.Camera;
@@ -81,7 +82,7 @@ public final class ImageESP extends Module {
             if (player == client.player || player.isRemoved() || !player.isAlive()) continue;
 
             final AABB box = player.getBoundingBox().move(player.getPosition(partialTick).subtract(player.position()));
-            final ScreenRectangle bounds = PlayerProjection.project(box, projection, camera.position(),
+            final ScreenRectangle bounds = BoxProjection.project(box, projection, camera.position(),
                     graphics.guiWidth(), graphics.guiHeight());
             if (bounds == null) continue;
 

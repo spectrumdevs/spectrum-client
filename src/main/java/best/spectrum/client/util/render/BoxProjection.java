@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: CC-BY-NC-SA-4.0
  */
 
-package best.spectrum.client.module.impl.render.modules.imageesp;
+package best.spectrum.client.util.render;
 
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.util.Mth;
@@ -13,8 +13,9 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4fc;
 import org.joml.Vector4f;
+import org.jspecify.annotations.Nullable;
 
-final class PlayerProjection {
+public final class BoxProjection {
     private static final float MINIMUM_FRONT_W = 1.0E-5F;
     private static final int[][] BOX_EDGES = {
             {0, 1}, {2, 3}, {4, 5}, {6, 7},
@@ -27,13 +28,13 @@ final class PlayerProjection {
     private float maxX = Float.NEGATIVE_INFINITY;
     private float maxY = Float.NEGATIVE_INFINITY;
 
-    private PlayerProjection() {
+    private BoxProjection() {
     }
 
-    static ScreenRectangle project(AABB box, Matrix4fc projection, Vec3 camera, int width, int height) {
+    public static @Nullable ScreenRectangle project(AABB box, Matrix4fc projection, Vec3 camera, int width, int height) {
         if (width <= 0 || height <= 0 || box.contains(camera)) return null;
 
-        final PlayerProjection bounds = new PlayerProjection();
+        final BoxProjection bounds = new BoxProjection();
         final Vector4f[] corners = new Vector4f[8];
         for (int corner = 0; corner < corners.length; corner++) {
             final double x = (corner & 1) == 0 ? box.minX : box.maxX;
@@ -70,7 +71,7 @@ final class PlayerProjection {
         maxY = Math.max(maxY, normalizedY);
     }
 
-    private ScreenRectangle rectangle(int width, int height) {
+    private @Nullable ScreenRectangle rectangle(int width, int height) {
         final float left = Math.max(minX, -1.0F);
         final float right = Math.min(maxX, 1.0F);
         final float top = Math.min(maxY, 1.0F);

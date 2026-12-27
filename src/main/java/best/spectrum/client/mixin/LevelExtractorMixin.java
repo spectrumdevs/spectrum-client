@@ -9,8 +9,13 @@ package best.spectrum.client.mixin;
 
 import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.LocalPlayerPoseEvent;
+import best.spectrum.client.module.ModuleManager;
+import best.spectrum.client.module.impl.render.modules.esp.ESP;
 import best.spectrum.client.util.render.RearViewRenderer;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalIntRef;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
@@ -22,6 +27,7 @@ import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
+import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -73,8 +79,24 @@ abstract class LevelExtractorMixin {
     }
 
     @ModifyExpressionValue(method = "extractVisibleEntities", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/extract/LevelExtractor;isEntityVisible(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDDFJ)Z"))
+    private boolean spectrum$glowVisibility(boolean visible, Camera camera, Frustum frustum, @Local Entity entity,
+                                            @Share("espColor") LocalIntRef color) {
+        if (camera != minecraft.gameRenderer.mainCamera()) return visible;
+        final ESP esp = ModuleManager.getInstance().active(ESP.class).orElse(null);
+        final int outline = esp == null ? EntityRenderState.NO_OUTLINE : esp.glowColor(entity);
+        color.set(outline);
+        // Occluded entities still need a render state for the outline shader.
+        return visible || outline != EntityRenderState.NO_OUTLINE && frustum.isVisible(entity.getBoundingBox());
+    }
+
+    @ModifyExpressionValue(method = "extractVisibleEntities", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/extract/LevelExtractor;extractEntity(Lnet/minecraft/world/entity/Entity;F)Lnet/minecraft/client/renderer/entity/state/EntityRenderState;"))
-    private EntityRenderState spectrum$localPlayerPose(EntityRenderState state, Camera camera) {
+    private EntityRenderState spectrum$entityRenderState(EntityRenderState state, Camera camera,
+                                                        @Share("espColor") LocalIntRef color) {
+        if (color.get() != EntityRenderState.NO_OUTLINE) {
+            state.outlineColor = color.get();
+        }
         if (state instanceof AvatarRenderState avatar && camera.isDetached()
                 && minecraft.player != null && avatar.id == minecraft.player.getId()) {
             EventManager.getInstance().post(new LocalPlayerPoseEvent(avatar));

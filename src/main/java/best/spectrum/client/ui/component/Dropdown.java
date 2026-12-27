@@ -21,6 +21,7 @@ import best.spectrum.client.util.render.font.FontRenderer.Weight;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.core.Registry;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 
@@ -165,6 +166,7 @@ public final class Dropdown<T> extends SettingControl {
     private static String registryPlaceholder(Registry<?> registry) {
         return switch (registry.key().identifier().getPath()) {
             case "block" -> "Filter blocks";
+            case "entity_type" -> "Filter entities";
             case "item" -> "Filter items";
             default -> "Filter";
         };
@@ -649,6 +651,8 @@ public final class Dropdown<T> extends SettingControl {
         }
         return switch (value) {
             case Block block -> block.getName().getString();
+            case EntityType<?> type -> Component.translatableWithFallback(type.getDescriptionId(),
+                    humanize(id.substring(id.indexOf(':') + 1))).getString();
             // Item stacks need components that Minecraft may not bind until a world loads.
             case Item item -> Component.translatableWithFallback(item.getDescriptionId(),
                     humanize(id.substring(id.indexOf(':') + 1))).getString();
