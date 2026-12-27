@@ -28,7 +28,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.entity.projectile.hurtingprojectile.Fireball;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.AttackRange;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -51,10 +50,8 @@ final class AuraTargeting {
         final double halfFov = settings.fov.get() * 0.5;
         final Rotation view = new Rotation(player.getYRot(), player.getXRot());
         final double aim = settings.aimRange.get();
-        final AttackRange reach = player.getAttackRangeWith(player.getMainHandItem());
-        final double maxReach = reach.effectiveMaxRange(player) + reach.hitboxMargin();
-        final double attack = Math.min(settings.attackRange.get(), maxReach);
-        final double walls = Math.min(settings.wallReach(), maxReach);
+        final double attack = settings.attackRange.get();
+        final double walls = settings.wallReach();
         final double block = settings.autoBlock.get() == AutoBlock.FAKE ? settings.autoBlockRange.get() : -1;
         final double range = Math.max(Math.max(aim, block), walls);
         final Comparator<Rank> order = order(settings.mode.get(), settings.priority.get(),
@@ -72,7 +69,7 @@ final class AuraTargeting {
             final Ray ray = new TargetRaycast(player, target, box, eye, range, attack, halfFov)
                     .find(settings.aimPoint.get(), view, sent, walls);
             if (ray == null) continue;
-            final boolean inReach = ray.inRange && reach.isInRange(player, ray.hit.getLocation());
+            final boolean inReach = ray.inRange;
             if (target instanceof Fireball && !inReach) continue;
 
             if (distance <= block) {

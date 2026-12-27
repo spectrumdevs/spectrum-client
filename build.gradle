@@ -35,7 +35,13 @@ configurations {
     }
 }
 
+fabricApi.configureTests {
+    createSourceSet = true
+    enableGameTests = false
+}
+
 dependencies {
+    gametestImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
     testImplementation platform('org.junit:junit-bom:6.1.3')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -72,6 +78,11 @@ loom {
             mods.from(configurations.developmentMods)
             systemProperties.put('devauth.enabled', 'true')
             systemProperties.put('devauth.account', 'main')
+        }
+        clientGameTest {
+            mods.setFrom([])
+            generateRunConfig.set(false)
+            programArguments.addAll('--graphicsBackend', 'OPENGL')
         }
         devMinimal {
             client()

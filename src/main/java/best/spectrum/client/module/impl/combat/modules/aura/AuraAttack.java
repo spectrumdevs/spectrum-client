@@ -85,9 +85,7 @@ final class AuraAttack {
                 || !ready(settings.hitDelay.get(), player.getAttackStrengthScale(0F), System.nanoTime()))
             return null;
 
-        final EntityHitResult hit = AuraTargeting.hit(player, target, sent, settings);
-        if (hit == null || !player.getAttackRangeWith(stack).isInRange(player, hit.getLocation())) return null;
-        return hit;
+        return AuraTargeting.hit(player, target, sent, settings);
     }
 
     private boolean ready(boolean hitDelay, float strength, long now) {

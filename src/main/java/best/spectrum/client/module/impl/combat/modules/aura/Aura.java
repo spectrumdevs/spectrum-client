@@ -96,6 +96,10 @@ public final class Aura extends Module {
         return RotationManager.getInstance().owner() instanceof Aura aura && aura.hasTarget(Minecraft.getInstance());
     }
 
+    public static boolean isAttacking() {
+        return RotationManager.getInstance().owner() instanceof Aura aura && aura.attempting != null;
+    }
+
     public static boolean isFakeBlocking() {
         final Minecraft minecraft = Minecraft.getInstance();
         final RotationManager rotations = RotationManager.getInstance();

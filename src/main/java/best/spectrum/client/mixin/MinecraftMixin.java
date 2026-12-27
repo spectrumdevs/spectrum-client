@@ -18,6 +18,7 @@ import best.spectrum.client.event.TickEvent;
 import best.spectrum.client.event.WorldChangeEvent;
 import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.impl.combat.modules.Criticals;
+import best.spectrum.client.module.impl.combat.modules.aura.Aura;
 import best.spectrum.client.module.impl.player.modules.FastPlace;
 import best.spectrum.client.module.input.BindCapture;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
@@ -109,6 +110,12 @@ public abstract class MinecraftMixin {
             minecraft.hitResult = previous;
             missTime = delay;
         }
+    }
+
+    @ModifyExpressionValue(method = "startAttack", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/item/component/AttackRange;isInRange(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/phys/Vec3;)Z"))
+    private boolean spectrum$auraReach(boolean inRange) {
+        return inRange || Aura.isAttacking();
     }
 
     // Cancelling in gameMode.attack would still let startAttack swing and send a punch.
