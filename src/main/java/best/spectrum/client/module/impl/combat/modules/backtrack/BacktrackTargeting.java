@@ -9,9 +9,7 @@ package best.spectrum.client.module.impl.combat.modules.backtrack;
 
 import best.spectrum.client.module.impl.combat.modules.AntiBot;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.chat.Component;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -19,7 +17,6 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.scores.PlayerTeam;
 import org.jspecify.annotations.Nullable;
 
 final class BacktrackTargeting {
@@ -44,20 +41,8 @@ final class BacktrackTargeting {
         if (target == self || target == self.getVehicle() || !target.isAlive() || target.deathTime > 0
                 || minecraft.getPlayerSocialManager().isFriend(target.getUUID())) return false;
 
-        if (teams && sameTeam(self.connection.getPlayerInfo(self.getUUID()),
-                self.connection.getPlayerInfo(target.getUUID()))) return false;
+        if (teams && self.isAlliedTo(target)) return false;
         return !AntiBot.isBot(self, target);
-    }
-
-    private static boolean sameTeam(@Nullable PlayerInfo self, @Nullable PlayerInfo target) {
-        if (self == null || target == null) return false;
-        final PlayerTeam own = self.getTeam();
-        final PlayerTeam other = target.getTeam();
-        if (own == null || other == null) return false;
-        final Component prefix = own.getPlayerPrefix();
-        if (!prefix.equals(other.getPlayerPrefix())) return false;
-        // Modern scoreboards can put the color on the team instead of in its prefix.
-        return !prefix.getString().isEmpty() || own.getColor().equals(other.getColor());
     }
 
     static @Nullable Player nearest(Minecraft minecraft, Vec3 eye, float min, float max, boolean teams) {
