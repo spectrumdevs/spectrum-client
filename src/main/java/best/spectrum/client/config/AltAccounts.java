@@ -176,6 +176,27 @@ public final class AltAccounts {
         if (previous != null) {
             account = previous.updatedFrom(account);
         }
+        final SavedAlt saved = merge(updated, account);
+        write(updated);
+        return saved;
+    }
+
+    public synchronized List<SavedAlt> saveAll(List<SavedAlt> batch) throws IOException, InterruptedException {
+        if (batch.isEmpty()) return List.of();
+
+        final List<SavedAlt> updated = new ArrayList<>(accounts);
+        final List<SavedAlt> saved = new ArrayList<>(batch.size());
+        for (final SavedAlt account : batch) {
+            saved.add(merge(updated, account));
+        }
+        if (Thread.currentThread().isInterrupted()) {
+            throw new InterruptedException();
+        }
+        write(updated);
+        return saved;
+    }
+
+    private static SavedAlt merge(List<SavedAlt> updated, SavedAlt account) {
         for (final SavedAlt saved : updated) {
             // Pending names are only hints. Only merge a repeated import of the same login.
             final boolean duplicate = account.isPending()
@@ -190,7 +211,6 @@ public final class AltAccounts {
             }
         }
         updated.add(account);
-        write(updated);
         return account;
     }
 
@@ -252,11 +272,12 @@ public final class AltAccounts {
     }
 
     private void write(List<SavedAlt> updated, boolean recordBans) throws IOException {
+        final List<SavedAlt> ordered = sorted(updated);
         final JsonObject root = new JsonObject();
         root.addProperty("schemaVersion", SCHEMA);
         root.addProperty("recordHypixelBans", recordBans);
         final JsonArray entries = new JsonArray();
-        for (final SavedAlt account : updated) {
+        for (final SavedAlt account : ordered) {
             final JsonObject entry = GSON.toJsonTree(account).getAsJsonObject();
             // Drop old inline deadlines on the next account save, after migration succeeded.
             if (!bansUnavailable) {
@@ -269,7 +290,7 @@ public final class AltAccounts {
         }
         root.add("accounts", entries);
         JsonFile.writeJson(file, root);
-        accounts = sorted(updated);
+        accounts = ordered;
         recordHypixelBans = recordBans;
     }
 

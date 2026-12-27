@@ -7,6 +7,8 @@
 
 package best.spectrum.client.alt;
 
+import best.spectrum.client.config.AltAccounts;
+import best.spectrum.client.config.TestAccounts;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -16,7 +18,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -24,6 +28,62 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AltImporterTest {
     @TempDir
     Path directory;
+
+    @Test
+    void cancellingOnTheLastLookupLeavesTheWholeImportUnpublished() throws IOException {
+        final AltAccounts accounts = TestAccounts.create(directory);
+        final SavedAlt original = accounts.save(null, new SavedAlt("old", "Old", UUID.randomUUID(),
+                Credentials.token("original", "Manual"), 0, false, null));
+        final Path file = directory.resolve("accounts.json");
+        final byte[] before = Files.readAllBytes(file);
+        Files.createDirectory(accounts.imports());
+        Files.writeString(accounts.imports().resolve("sample.txt"), "a.b.c\nd.e.f");
+        final AltManager manager = new AltManager(accounts, new MinecraftAuth() {
+            @Override
+            SavedAlt authenticate(Credentials login, boolean forceRefresh) {
+                if (login.accessToken().equals("d.e.f")) {
+                    Thread.currentThread().interrupt();
+                }
+                return new SavedAlt("new", "New", UUID.randomUUID(), login, 0, false, null);
+            }
+        });
+
+        try {
+            assertThrows(InterruptedException.class, manager::importAccounts);
+        } finally {
+            Thread.interrupted();
+        }
+        assertEquals(List.of(original), accounts.accounts());
+        assertArrayEquals(before, Files.readAllBytes(file));
+    }
+
+    @Test
+    void mergesSuccessfulLookupsWithTheLatestAccountsOnlyAfterScanningTheBatch() throws Exception {
+        final AltAccounts accounts = TestAccounts.create(directory);
+        final UUID id = UUID.randomUUID();
+        final SavedAlt original = accounts.save(null, new SavedAlt("old", "Old", id,
+                Credentials.token("original", "Manual"), 0, false, null));
+        accounts.setRecordHypixelBans(true);
+        Files.createDirectory(accounts.imports());
+        Files.writeString(accounts.imports().resolve("sample.txt"), "a.b.c\nd.e.f\ng.h.i");
+        final AltManager manager = new AltManager(accounts, new MinecraftAuth() {
+            @Override
+            SavedAlt authenticate(Credentials login, boolean forceRefresh) throws IOException {
+                if (login.accessToken().equals("d.e.f")) {
+                    assertEquals(List.of(original), accounts.accounts());
+                    assertEquals(List.of(original), TestAccounts.create(directory).accounts());
+                    accounts.recordBan(id, 1234);
+                    throw new IOException("Lookup failed");
+                }
+                return new SavedAlt(UUID.randomUUID().toString(), "New", id, login, 0, false, null);
+            }
+        });
+
+        assertEquals(new AltManager.ImportResult(0, 2, 0, 1), manager.importAccounts());
+        accounts.load();
+        assertEquals(List.of(new SavedAlt("old", "New", id, Credentials.token("g.h.i", "sample.txt"),
+                0, false, 1234L)), accounts.accounts());
+    }
 
     @Test
     void readsPrismAndNestedLauncherTokensAlongsideCopiedSpectrumAccounts() throws IOException {

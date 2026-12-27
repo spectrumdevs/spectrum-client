@@ -11,7 +11,9 @@ import best.spectrum.client.config.AltAccounts;
 
 import java.io.IOException;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -63,34 +65,34 @@ public final class AltManager {
 
     public ImportResult importAccounts() throws IOException, InterruptedException {
         final AltImporter.Result result = AltImporter.scan(accounts.imports());
-        int added = 0;
-        int updated = 0;
-        final Set<String> pending = new HashSet<>();
+        final List<SavedAlt> batch = new ArrayList<>();
         int skipped = result.skipped();
         for (final Credentials login : result.entries()) {
             checkCancelled();
-            final SavedAlt account;
             if (login.usernameHint().isEmpty()) {
                 try {
-                    account = auth.authenticate(login, false);
+                    batch.add(auth.authenticate(login, false));
                 } catch (IOException | RuntimeException failed) {
                     skipped++;
-                    continue;
                 }
             } else {
-                account = SavedAlt.pending(login);
-            }
-            final SavedAlt saved = accounts.save(null, account);
-            if (saved.id().equals(account.id())) {
-                added++;
-            } else {
-                updated++;
-            }
-            if (saved.isPending()) {
-                pending.add(saved.id());
+                batch.add(SavedAlt.pending(login));
             }
         }
-        return new ImportResult(added, updated, pending.size(), skipped);
+
+        final List<SavedAlt> saved = accounts.saveAll(batch);
+        final Set<String> pending = new HashSet<>();
+        int added = 0;
+        for (int i = 0; i < saved.size(); i++) {
+            final SavedAlt account = saved.get(i);
+            if (account.id().equals(batch.get(i).id())) {
+                added++;
+            }
+            if (account.isPending()) {
+                pending.add(account.id());
+            }
+        }
+        return new ImportResult(added, saved.size() - added, pending.size(), skipped);
     }
 
     private static void checkCancelled() throws InterruptedException {
