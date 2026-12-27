@@ -12,7 +12,6 @@ import best.spectrum.client.event.Subscribe;
 import best.spectrum.client.module.Module;
 import best.spectrum.client.module.setting.BooleanSetting;
 import best.spectrum.client.module.setting.DoubleSetting;
-import best.spectrum.client.module.setting.SettingGroup;
 import best.spectrum.client.module.setting.TextSetting;
 import best.spectrum.client.util.render.font.FontRenderer;
 import best.spectrum.client.util.render.font.SystemFonts;
@@ -23,12 +22,12 @@ public final class UI extends Module {
             .description("Spectrum font for Minecraft text")
             .build();
     private final TextSetting family = TextSetting.builder("family")
+            .displayName("Font Family")
             .defaultValue(SystemFonts.BUNDLED)
             .choices(SystemFonts::families, "Search fonts")
             .description("Font family for Spectrum text")
             .build();
     private final DoubleSetting fontScale = DoubleSetting.builder("font-scale")
-            .displayName("Scale")
             .defaultValue(100D).bounds(75D, 135D).step(1D).unit("%")
             .description("Size of Spectrum text")
             .build();
@@ -37,8 +36,7 @@ public final class UI extends Module {
 
     public UI() {
         super("UI", "Customize fonts in Spectrum and Minecraft", Capability.ALWAYS_ON);
-        addGroup(SettingGroup.builder("font")
-                .add(everywhere).add(family).add(fontScale).add(offsetX).add(offsetY).build());
+        addSettings(family, fontScale, everywhere, offsetX, offsetY);
     }
 
     private DoubleSetting offset(String key, String description) {

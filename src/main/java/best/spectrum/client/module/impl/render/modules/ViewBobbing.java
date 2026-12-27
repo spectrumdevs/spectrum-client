@@ -50,8 +50,7 @@ public final class ViewBobbing extends Module {
 
     public ViewBobbing() {
         super("ViewBobbing", "Apply view bobbing while moving");
-        addSettings(when);
-        addRenderSettings(strength, worldBobbing);
+        addSettings(when, strength, worldBobbing);
     }
 
     @Subscribe

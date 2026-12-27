@@ -36,8 +36,8 @@ public final class Aura extends Module {
     public Aura() {
         super("Aura", "Automatically aim at and attack nearby targets");
 
-        addSettings(settings.mode, settings.priority, settings.attackRange, settings.walls, settings.wallRange,
-                settings.aimRange, settings.fov);
+        addSettings(settings.mode, settings.priority, settings.attackRange, settings.aimRange, settings.fov,
+                settings.walls, settings.wallRange);
         addGroup(SettingGroup.builder("attacks")
                 .add(settings.hitDelay).add(settings.cps)
                 .add(settings.requireWeapon).add(settings.weapons)
@@ -47,8 +47,8 @@ public final class Aura extends Module {
                 .add(settings.targets).add(settings.teams)
                 .add(settings.targetInvisible).add(settings.skipShields).build());
         addGroup(SettingGroup.builder("rotations")
-                .add(settings.rotationMode).add(settings.aimPoint)
-                .add(settings.movementFix).add(settings.lockMouse).build());
+                .add(settings.rotationMode).add(settings.movementFix).add(settings.lockMouse)
+                .add(settings.aimPoint).build());
         addGroup(SettingGroup.builder("autoBlock")
                 .add(settings.autoBlock).add(settings.autoBlockRange).build());
     }

@@ -39,8 +39,7 @@ public final class ImageESP extends Module {
 
     public ImageESP() {
         super("ImageESP", "Display an image over other players");
-        addSettings(source);
-        addRenderSettings(stretch);
+        addSettings(source, stretch);
     }
 
     @Override

@@ -20,7 +20,6 @@ import best.spectrum.client.module.setting.BooleanSetting;
 import best.spectrum.client.module.setting.DoubleSetting;
 import best.spectrum.client.module.setting.EnumMultiSelectSetting;
 import best.spectrum.client.module.setting.IntSetting;
-import best.spectrum.client.module.setting.SettingGroup;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiScreen;
 import best.spectrum.client.ui.hud.HudLayout;
@@ -112,13 +111,7 @@ public final class HUD extends Module {
         widgets.add(rearView.widget());
         layout = new HudLayout(widgets);
 
-        addGroup(SettingGroup.builder("appearance")
-                .add(scale)
-                .add(margin)
-                .add(padding)
-                .add(aboveHotbar)
-                .build());
-        addGroup(SettingGroup.builder("behavior").add(hideIn).build());
+        addSettings(scale, margin, padding, aboveHotbar, hideIn);
     }
 
     public HudLayout layout() {

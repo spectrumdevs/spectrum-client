@@ -38,6 +38,13 @@ This guide sets the coding standards for contributions to Spectrum Client.
 - Use familiar abbreviations such as `FOV`, `CPS`, `Min Distance` and `Max Distance`. Avoid cryptic shorthand such as `H` and `V`.
 - Name toggles so players can tell what enabling them does. Short labels like `Border` and `Blocks Only` work when the effect is obvious. When both forms sound natural, favor an action such as `Ignore Teammates`.
 
+## Setting groups and order
+
+- Keep core settings in `General`, even for visual modules. Reserve `Render` for separate visual effects and overlays, such as Backtrack's position ghost.
+- Add custom groups only when a large module has distinct sets of controls that are easier to scan together, as in Aura.
+- Put the primary mode first, followed by core controls and then optional restrictions. Place dependent settings directly below the control that reveals them.
+- Choose the first single-choice enum carefully. The HUD module list displays its value unless the module supplies a custom status.
+
 ## Module and setting descriptions
 
 - Give every module and setting a description. Use sentence case and omit trailing punctuation.

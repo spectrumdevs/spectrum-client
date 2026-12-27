@@ -86,7 +86,7 @@ public final class Clutch extends Module {
 
     public Clutch() {
         super("Clutch", "Place blocks beneath you to catch a fall");
-        addSettings(sneakOnly, voidOnly, minimumDrop, swap, delay, pauseConflicts, movementFix, turnSpeed);
+        addSettings(swap, delay, turnSpeed, movementFix, pauseConflicts, voidOnly, minimumDrop, sneakOnly);
     }
 
     @Subscribe(phase = EventPhase.LATE)

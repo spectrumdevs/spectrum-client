@@ -10,7 +10,6 @@ package best.spectrum.client.module.impl.client.modules;
 import best.spectrum.client.module.Module;
 import best.spectrum.client.module.setting.BooleanSetting;
 import best.spectrum.client.module.setting.DoubleSetting;
-import best.spectrum.client.module.setting.SettingGroup;
 
 public final class ClickGUI extends Module {
     private final DoubleSetting scale = DoubleSetting.builder("scale")
@@ -29,8 +28,7 @@ public final class ClickGUI extends Module {
     public ClickGUI() {
         super("ClickGUI", "Configure modules and their settings",
                 Capability.SETTINGS_ONLY);
-        addGroup(SettingGroup.builder("appearance").add(scale).add(animations).build());
-        addGroup(SettingGroup.builder("behavior").add(openAnywhere).build());
+        addSettings(scale, animations, openAnywhere);
     }
 
     public double scalePercent() {

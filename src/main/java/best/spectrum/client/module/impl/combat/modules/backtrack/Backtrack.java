@@ -108,7 +108,7 @@ public final class Backtrack extends Module {
 
     public Backtrack() {
         super("Backtrack", "Delay updates to an opponent's position");
-        addSettings(delay, minDistance, maxDistance, targetMode, cooldown, weaponsOnly, mouseDown,
+        addSettings(targetMode, delay, cooldown, minDistance, maxDistance, weaponsOnly, mouseDown,
                 disableOnHit, teams, walls);
         addRenderSettings(showPosition, filled, fillColor, outlineColor);
     }

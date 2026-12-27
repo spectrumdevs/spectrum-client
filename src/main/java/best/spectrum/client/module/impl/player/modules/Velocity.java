@@ -13,7 +13,6 @@ import best.spectrum.client.module.Module;
 import best.spectrum.client.module.setting.BooleanSetting;
 import best.spectrum.client.module.setting.EnumSetting;
 import best.spectrum.client.module.setting.FloatSetting;
-import best.spectrum.client.module.setting.SettingGroup;
 import net.minecraft.world.phys.Vec3;
 
 public final class Velocity extends Module {
@@ -32,6 +31,7 @@ public final class Velocity extends Module {
             .build();
     private final FloatSetting horizontal = FloatSetting.builder("H")
             .displayName("Horizontal")
+            .visibleWhen(knockback::get)
             .description("Horizontal knockback multiplier")
             .defaultValue(0F)
             .bounds(0F, 1F)
@@ -39,6 +39,7 @@ public final class Velocity extends Module {
             .build();
     private final FloatSetting vertical = FloatSetting.builder("V")
             .displayName("Vertical")
+            .visibleWhen(knockback::get)
             .description("Vertical knockback multiplier")
             .defaultValue(0F)
             .bounds(0F, 1F)
@@ -47,12 +48,7 @@ public final class Velocity extends Module {
 
     public Velocity() {
         super("Velocity", "Modify incoming knockback");
-        addSettings(mode, knockback);
-        addGroup(SettingGroup.builder("knockback")
-                .visibleWhen(knockback::get)
-                .add(horizontal)
-                .add(vertical)
-                .build());
+        addSettings(mode, knockback, horizontal, vertical);
     }
 
     @Subscribe

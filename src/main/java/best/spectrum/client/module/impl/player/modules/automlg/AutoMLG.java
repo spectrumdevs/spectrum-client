@@ -79,7 +79,7 @@ public final class AutoMLG extends Module {
 
     public AutoMLG() {
         super("AutoMLG", "Use items to prevent fall damage");
-        addSettings(types, minimumFallHeight, range, pickup, rotation, swap, swapBack);
+        addSettings(rotation, types, range, swap, swapBack, pickup, minimumFallHeight);
     }
 
     public boolean keepSupportSlot(Minecraft minecraft) {

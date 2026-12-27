@@ -18,7 +18,6 @@ import best.spectrum.client.module.impl.combat.modules.spearkill.modes.SpearKill
 import best.spectrum.client.module.setting.BooleanSetting;
 import best.spectrum.client.module.setting.DoubleSetting;
 import best.spectrum.client.module.setting.EnumSetting;
-import best.spectrum.client.module.setting.SettingGroup;
 
 public final class SpearKill extends Module {
     private static final double MAX_CHARGE_SPEED = 390D;
@@ -28,10 +27,12 @@ public final class SpearKill extends Module {
             .defaultValue(Mode.VANILLA)
             .build();
     private final BooleanSetting players = BooleanSetting.builder("players")
+            .displayName("Target Players")
             .description("Players as targets")
             .defaultValue(false)
             .build();
     private final BooleanSetting hostiles = BooleanSetting.builder("hostiles")
+            .displayName("Target Hostile Mobs")
             .description("Hostile mobs as targets")
             .defaultValue(true)
             .build();
@@ -66,11 +67,7 @@ public final class SpearKill extends Module {
                 this::isEnabled, players, hostiles, range, fov, speed, returnToStart);
         vanilla = new SpearKillVanilla(options);
 
-        addSettings(mode, range, speed, fov, returnToStart);
-        addGroup(SettingGroup.builder("targets")
-                .add(players)
-                .add(hostiles)
-                .build());
+        addSettings(mode, players, hostiles, range, fov, speed, returnToStart);
     }
 
     private boolean hasTargets() {
