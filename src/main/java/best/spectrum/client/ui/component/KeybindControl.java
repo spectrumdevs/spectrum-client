@@ -93,8 +93,9 @@ public final class KeybindControl extends SettingControl {
         }
         if (hintProgress > 0) {
             try (final GuiCanvas.Clip clip = paint.clip(x, y + rowHeight, width, HINT_HEIGHT * hintProgress)) {
-                final float size = Math.min(HINT_SIZE, labelSize(HINT, FontRenderer.Weight.REGULAR, width));
-                paint.text(HINT, x, y + rowHeight + FontRenderer.baseline(size, FontRenderer.Weight.REGULAR,
+                final String hint = candidate != null && candidate.conflict() != null ? candidate.conflict() : HINT;
+                final float size = Math.min(HINT_SIZE, labelSize(hint, FontRenderer.Weight.REGULAR, width));
+                paint.text(hint, x, y + rowHeight + FontRenderer.baseline(size, FontRenderer.Weight.REGULAR,
                         HINT_HEIGHT), size, FontRenderer.Weight.REGULAR, MUTED);
             }
         }

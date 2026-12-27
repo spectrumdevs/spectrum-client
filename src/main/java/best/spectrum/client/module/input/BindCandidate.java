@@ -7,6 +7,7 @@
 
 package best.spectrum.client.module.input;
 
+import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.InputConstants.Key;
 
@@ -14,6 +15,7 @@ public final class BindCandidate {
     public enum Result { WAITING, CANCELLED, RESERVED, ACCEPTED }
 
     private Keybind bind;
+    private String conflict;
 
     public static boolean acceptsButton(int button) {
         return button != InputConstants.MOUSE_BUTTON_LEFT && button != InputConstants.MOUSE_BUTTON_RIGHT;
@@ -30,24 +32,31 @@ public final class BindCandidate {
         // A modifier alone is bindable until a chord supplies its main key or mouse button.
         if (bind == null || Keybind.modifierMask(bind.key()) != 0
                 || key.getType() == InputConstants.Type.KEYBOARD && isEditKey(key.getValue())) {
+            conflict = null;
             bind = Keybind.fromInput(key, modifiers);
         }
     }
 
     public Result release(Key key) {
         if (bind == null || !key.equals(bind.key())) return Result.WAITING;
-        if (key.getType() == InputConstants.Type.KEYBOARD) {
-            final int code = key.getValue();
-            if (code == InputConstants.KEY_ESCAPE) return Result.CANCELLED;
-            if (Keybind.opensChat(code, bind.modifiers())) {
-                bind = null;
-                return Result.RESERVED;
-            }
-            if (code == InputConstants.KEY_DELETE || code == InputConstants.KEY_BACKSPACE) {
-                bind = Keybind.UNBOUND;
-            }
+        final boolean keyboard = key.getType() == InputConstants.Type.KEYBOARD;
+        if (keyboard && isEditKey(key.getValue())) {
+            if (key.getValue() == InputConstants.KEY_ESCAPE) return Result.CANCELLED;
+            bind = Keybind.UNBOUND;
+        } else if (ClickGuiController.isOpener(key)) {
+            conflict = "Reserved for ClickGUI";
+        } else if (keyboard && Keybind.opensChat(key.getValue(), bind.modifiers())) {
+            conflict = "Period opens chat";
+        }
+        if (conflict != null) {
+            bind = null;
+            return Result.RESERVED;
         }
         return Result.ACCEPTED;
+    }
+
+    public String conflict() {
+        return conflict;
     }
 
     public Keybind bind() {
