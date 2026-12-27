@@ -17,6 +17,7 @@ public final class AnimationManager {
         STANDARD(150, .2, .75, .3, 1),
         HOVER_COLOR(150, .42, 0, 1, 1),
         REVEAL(200, .2, .75, .3, 1),
+        SLIDE(240, .45, 0, .22, 1),
         OVERLAY(200, 0, 0, .58, 1);
 
         private final long durationNanos;

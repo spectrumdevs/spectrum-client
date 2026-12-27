@@ -10,6 +10,9 @@
     ],
     "license": "Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International",
     "environment": "client",
+    "custom": {
+        "spectrum:microsoft_client_id": "${microsoftClientId}"
+    },
     "entrypoints": {
         "client": [
             "best.spectrum.client.SpectrumClient"
@@ -18,6 +21,7 @@
     "mixins": [
         "spectrum.mixins.json",
         "spectrum.minihud.mixins.json",
+        "spectrum.sodium.mixins.json",
         "spectrum.xaero.mixins.json"
     ],
     "accessWidener": "spectrum.classtweaker",

@@ -38,7 +38,7 @@ public final class HudIntegrations {
                 "xaero.hud.minimap.module.MinimapRenderer", "xaero.hud.minimap.render.MinimapPipRenderer",
                 "xaero.common.minimap.render.MinimapRenderer", "xaero.common.minimap.render.MinimapRendererHelper")) {
             WIDGETS.put("xaero", HudWidget.builder("xaero", "Xaero")
-                    .at(Region.TOP_RIGHT).disabledByDefault().draw(new XaeroWidget()));
+                    .at(Region.TOP_RIGHT).draw(new XaeroWidget()));
         }
         if (!WIDGETS.isEmpty()) {
             widgets.addAll(WIDGETS.values());

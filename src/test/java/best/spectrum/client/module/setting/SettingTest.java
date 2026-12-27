@@ -25,6 +25,19 @@ class SettingTest {
     }
 
     @Test
+    void settingLabelsUseTitleCaseWithoutChangingIds() {
+        assertEquals("Disable on Hit", SettingName.fromKey("disable-on-hit").displayName());
+        assertEquals("Return to Start", SettingName.fromKey("return-to-start").displayName());
+        assertEquals("Hide In", SettingName.fromKey("hide-in").displayName());
+        assertEquals("On Ground", SettingName.fromKey("on-ground").displayName());
+        assertEquals(new SettingName("fov", "FOV"), SettingName.fromKey("FOV"));
+
+        final FloatSetting horizontal = FloatSetting.builder("H").displayName("Horizontal").build();
+        assertEquals("h", horizontal.id());
+        assertEquals("Horizontal", horizontal.displayName());
+    }
+
+    @Test
     void cancellingAPreviewRestoresTheLastCommitWithoutAnotherCallback() {
         scale.set(40);
         scale.preview(60);

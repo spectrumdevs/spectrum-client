@@ -45,17 +45,10 @@ public final class Renderer2d {
             .addAttribute("UV3", GpuFormat.RG32_FLOAT)
             .addAttribute("LineWidth", GpuFormat.R32_FLOAT)
             .build();
-    private static final GuiPipeline PIPELINE = GuiPipeline.of(() -> RenderPipeline.builder()
-            .withLocation(Identifier.fromNamespaceAndPath("spectrum", "pipeline/renderer_2d"))
-            .withVertexShader(Identifier.fromNamespaceAndPath("spectrum", "core/gui_shape_transform"))
-            .withFragmentShader(Identifier.fromNamespaceAndPath("spectrum", "core/gui_shape_coverage"))
-            .withBindGroupLayout(BindGroupLayouts.PROJECTION)
-            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-            .withColorTargetState(GuiRenderPipelineVariant.DEFAULT.colorTargetState())
-            .withVertexBinding(0, VERTEX_FORMAT)
-            .withPrimitiveTopology(PrimitiveTopology.QUADS)
-            .withCull(false)
-            .build());
+    private static final GuiPipeline PIPELINE = GuiPipeline.of(() -> shapePipeline("renderer_2d").build());
+    private static final GuiPipeline TEXTURED = GuiPipeline.of(() -> shapePipeline("renderer_2d_textured")
+            .withShaderDefine("TEXTURED")
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0).build());
     static final GuiPipeline TRIANGLES = GuiPipeline.of(() -> RenderPipeline.builder()
             .withLocation(Identifier.fromNamespaceAndPath("spectrum", "pipeline/gui_triangles"))
             .withVertexShader("core/gui")
@@ -80,6 +73,23 @@ public final class Renderer2d {
         this.guiUnitsPerPixel = guiUnitsPerPixel;
     }
 
+    private static RenderPipeline.Builder shapePipeline(String name) {
+        return RenderPipeline.builder()
+                .withLocation(Identifier.fromNamespaceAndPath("spectrum", "pipeline/" + name))
+                .withVertexShader(Identifier.fromNamespaceAndPath("spectrum", "core/gui_shape_transform"))
+                .withFragmentShader(Identifier.fromNamespaceAndPath("spectrum", "core/gui_shape_coverage"))
+                .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+                .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+                .withColorTargetState(GuiRenderPipelineVariant.DEFAULT.colorTargetState())
+                .withVertexBinding(0, VERTEX_FORMAT)
+                .withPrimitiveTopology(PrimitiveTopology.QUADS)
+                .withCull(false);
+    }
+
+    void roundedTexture(float width, float height, float radius, TextureSetup texture, int color) {
+        submit(width / 2, height / 2, width / 2, height / 2, 0, radius, ALL_CORNERS, 0, false, color, texture);
+    }
+
     public void quad(float x, float y, float width, float height, int color) {
         roundedQuad(x, y, width, height, 0, 0, color);
     }
@@ -100,7 +110,7 @@ public final class Renderer2d {
     }
 
     public void ellipse(float centerX, float centerY, float radiusX, float radiusY, int color) {
-        submit(centerX, centerY, radiusX, radiusY, 0, 0, 0, 0, true, color);
+        submit(centerX, centerY, radiusX, radiusY, 0, 0, 0, 0, true, color, null);
     }
 
     public void circle(float centerX, float centerY, float radius, int color) {
@@ -212,7 +222,7 @@ public final class Renderer2d {
         float halfLength = (float) (Math.hypot(dx, dy) * 0.5);
         float angle = (float) Math.atan2(dy, dx);
         submit(x1 + dx * 0.5f, y1 + dy * 0.5f, halfLength + radius, radius, angle,
-                radius, ALL_CORNERS, 0, false, color);
+                radius, ALL_CORNERS, 0, false, color, null);
     }
 
     private static void arcVertex(float[] vertices, int index, float x, float y, float radius, Vector2d direction) {
@@ -260,11 +270,11 @@ public final class Renderer2d {
                            int color) {
         float halfWidth = width * 0.5f;
         float halfHeight = height * 0.5f;
-        submit(x + halfWidth, y + halfHeight, halfWidth, halfHeight, 0, radius, corners, strokeWidth, false, color);
+        submit(x + halfWidth, y + halfHeight, halfWidth, halfHeight, 0, radius, corners, strokeWidth, false, color, null);
     }
 
     private void submit(float centerX, float centerY, float halfWidth, float halfHeight, float angle,
-                        float radius, int corners, float strokeWidth, boolean ellipse, int color) {
+                        float radius, int corners, float strokeWidth, boolean ellipse, int color, TextureSetup texture) {
         if (halfWidth <= 0 || halfHeight <= 0 || (color >>> 24) == 0
                 || !Float.isFinite(centerX) || !Float.isFinite(centerY)
                 || !Float.isFinite(halfWidth) || !Float.isFinite(halfHeight)
@@ -302,7 +312,7 @@ public final class Renderer2d {
         float inradius = Math.min(halfWidth, halfHeight);
         graphics.guiRenderState.addGuiElement(new Shape(pose, meshX, meshY, halfWidth, halfHeight,
                 Math.clamp(radius, 0, inradius), corners & ALL_CORNERS, strokeWidth < inradius ? strokeWidth : 0,
-                ellipse, color, scissor, bounds));
+                ellipse, color, texture, scissor, bounds));
     }
 
     private ScreenRectangle clippedBounds(float minX, float minY, float maxX, float maxY, ScreenRectangle scissor) {
@@ -340,16 +350,16 @@ public final class Renderer2d {
     }
 
     private record Shape(Matrix3x2f pose, float meshX, float meshY, float halfWidth, float halfHeight,
-                         float radius, int corners, float strokeWidth, boolean ellipse, int color,
+                         float radius, int corners, float strokeWidth, boolean ellipse, int color, TextureSetup texture,
                          ScreenRectangle scissorArea, ScreenRectangle bounds) implements GuiElementRenderState {
         @Override
         public GuiPipeline pipeline() {
-            return PIPELINE;
+            return texture == null ? PIPELINE : TEXTURED;
         }
 
         @Override
         public TextureSetup textureSetup() {
-            return TextureSetup.noTexture();
+            return texture == null ? TextureSetup.noTexture() : texture;
         }
 
         @Override

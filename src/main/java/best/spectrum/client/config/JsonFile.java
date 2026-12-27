@@ -81,7 +81,7 @@ record JsonFile(Path path, JsonObject encoded, FileStatus status) {
         }
     }
 
-    private static void writeJson(Path file, JsonObject encoded) throws IOException {
+    static void writeJson(Path file, JsonObject encoded) throws IOException {
         Files.createDirectories(file.getParent());
         final Path temporary = Files.createTempFile(file.getParent(), ".spectrum-", ".tmp");
         try {
@@ -112,10 +112,6 @@ record JsonFile(Path path, JsonObject encoded, FileStatus status) {
         PRESENT,
         MISSING,
         UNREADABLE
-    }
-
-    boolean isMissing() {
-        return status == FileStatus.MISSING;
     }
 
     boolean needsRepair(boolean malformed) {

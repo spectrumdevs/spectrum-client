@@ -582,9 +582,9 @@ class DropdownPanel {
         float right = face.right() - pad;
         float nameRight = right;
         float textStretch = 1 + .03f * hover;
-        String bind = row.bindLabel();
+        final String bind = fitBind(row.bindLabel(), (right - left) * .6f / textStretch);
         if (!bind.isEmpty()) {
-            float bindWidth = FontRenderer.width(bind, 9, Weight.MEDIUM);
+            final float bindWidth = FontRenderer.width(bind, 9, Weight.MEDIUM);
             float bindBaseline = baseline(center - 1.125f, 9, Weight.MEDIUM);
             stretchText(paint, bind, right - bindWidth * textStretch, bindBaseline,
                     9, Weight.MEDIUM, ink, 0, textStretch);
@@ -600,6 +600,15 @@ class DropdownPanel {
                         ROW_NAME_SPACING, textStretch);
             }
         }
+    }
+
+    private static String fitBind(String label, float width) {
+        if (label.isEmpty() || FontRenderer.width(label, 9, Weight.MEDIUM) <= width) return label;
+        // Keep the module identifiable. Its expanded key field always shows the whole chord.
+        final int lastModifier = label.lastIndexOf('+');
+        if (lastModifier < 0) return "[…]";
+        final String compact = "[…" + label.substring(lastModifier);
+        return FontRenderer.width(compact, 9, Weight.MEDIUM) <= width ? compact : "[…]";
     }
 
     private static String fitLabel(String label, float width, float size, Weight weight, float spacing) {
@@ -731,6 +740,11 @@ class DropdownPanel {
         }
 
         abstract boolean isEnabled();
+
+        SettingControl controlFor(Setting<?> setting) {
+            return groups.stream().flatMap(group -> group.controls.stream())
+                    .filter(control -> control.setting() == setting).findFirst().orElseThrow();
+        }
 
         void addAction(ActionButton action) {
             groups.getLast().controls.add(action);

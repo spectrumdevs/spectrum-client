@@ -12,7 +12,6 @@ import best.spectrum.client.event.Subscribe;
 import best.spectrum.client.module.Module;
 import best.spectrum.client.module.setting.BooleanSetting;
 import best.spectrum.client.module.setting.DoubleSetting;
-import best.spectrum.client.module.setting.SettingGroup;
 import best.spectrum.client.module.setting.TextSetting;
 import best.spectrum.client.util.render.font.FontRenderer;
 import best.spectrum.client.util.render.font.SystemFonts;
@@ -20,24 +19,24 @@ import best.spectrum.client.util.render.font.SystemFonts;
 public final class UI extends Module {
     private final BooleanSetting everywhere = BooleanSetting.builder("custom-font-everywhere")
             .defaultValue(true)
-            .description("Use the Spectrum typeface for Minecraft text as well as the ClickGUI and HUD.")
+            .description("Spectrum font for Minecraft text")
             .build();
     private final TextSetting family = TextSetting.builder("family")
+            .displayName("Font Family")
             .defaultValue(SystemFonts.BUNDLED)
             .choices(SystemFonts::families, "Search fonts")
-            .description("Choose an installed font or the bundled IBM Plex Mono.")
+            .description("Font family for Spectrum text")
             .build();
     private final DoubleSetting fontScale = DoubleSetting.builder("font-scale")
             .defaultValue(100D).bounds(75D, 135D).step(1D).unit("%")
-            .description("Scale all Spectrum text, including Minecraft text when Custom Font Everywhere is on.")
+            .description("Size of Spectrum text")
             .build();
-    private final DoubleSetting offsetX = offset("offset-x", "Move Minecraft text left or right.");
-    private final DoubleSetting offsetY = offset("offset-y", "Move Minecraft text up or down.");
+    private final DoubleSetting offsetX = offset("offset-x", "Horizontal offset of Minecraft text");
+    private final DoubleSetting offsetY = offset("offset-y", "Vertical offset of Minecraft text");
 
     public UI() {
-        super("UI", "Configure the client interface and Minecraft text.", Capability.ALWAYS_ON);
-        addGroup(SettingGroup.builder("font")
-                .add(everywhere).add(family).add(fontScale).add(offsetX).add(offsetY).build());
+        super("UI", "Customize fonts in Spectrum and Minecraft", Capability.ALWAYS_ON);
+        addSettings(family, fontScale, everywhere, offsetX, offsetY);
     }
 
     private DoubleSetting offset(String key, String description) {

@@ -16,11 +16,9 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.EntityHitResult;
-import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Set;
@@ -65,7 +63,7 @@ final class AuraAttack {
     }
 
     static boolean allowsWeapon(ItemStack stack, AuraSettings settings) {
-        if (stack.is(ItemTags.SPEARS) || stack.has(DataComponents.PIERCING_WEAPON)) return false;
+        if (stack.has(DataComponents.PIERCING_WEAPON)) return false;
         if (!settings.requireWeapon.get()) return true;
 
         final Set<AuraSettings.Weapon> weapons = settings.weapons.get();
@@ -78,8 +76,7 @@ final class AuraAttack {
     @Nullable EntityHitResult validate(Minecraft minecraft, AuraSettings settings, Entity target, @Nullable Rotation sent) {
         final LocalPlayer player = minecraft.player;
         if (sent == null || minecraft.gameMode.isSpectator() || minecraft.gameMode.isDestroying()
-                || pending(minecraft.options.keyAttack) || usingItem(minecraft)
-                || settings.disableInContainers.get() && player.containerMenu.containerId > InventoryMenu.CONTAINER_ID)
+                || pending(minecraft.options.keyAttack) || usingItem(minecraft))
             return null;
 
         final ItemStack stack = player.getMainHandItem();
@@ -88,14 +85,7 @@ final class AuraAttack {
                 || !ready(settings.hitDelay.get(), player.getAttackStrengthScale(0F), System.nanoTime()))
             return null;
 
-        final double range = settings.attackRange.get();
-        final Vec3 eye = player.getEyePosition();
-        final Vec3 direction = Vec3.directionFromRotation(sent.pitch(), sent.yaw());
-        // Clip just past the endpoint so a hit exactly at the range limit is included.
-        final EntityHitResult hit = AuraTargeting.hit(player, target, eye, eye.add(direction.scale(range + 1.0E-5)));
-        if (hit == null || eye.distanceToSqr(hit.getLocation()) > range * range
-                || !player.getAttackRangeWith(stack).isInRange(player, hit.getLocation())) return null;
-        return hit;
+        return AuraTargeting.hit(player, target, sent, settings);
     }
 
     private boolean ready(boolean hitDelay, float strength, long now) {

@@ -27,18 +27,18 @@ public final class Rotations extends Module {
 
     private final EnumSetting<Mode> mode = EnumSetting.builder("mode", Mode.class)
             .defaultValue(Mode.SMOOTH)
-            .description("Interpolate turns or display the latest direction sent to the server")
+            .description("Smooth or immediate turns")
             .build();
     private final IntSetting smoothness = IntSetting.builder("smoothness")
-            .defaultValue(40).bounds(5, 200).step(1).unit("ms")
+            .defaultValue(100).bounds(5, 200).step(1).unit("ms")
             .visibleWhen(() -> mode.get() == Mode.SMOOTH)
-            .description("Time to complete a turn")
+            .description("Turn duration in milliseconds")
             .build();
 
     private final Interpolation interpolation = new Interpolation();
 
     public Rotations() {
-        super("Rotations", "Show silent rotations on your third-person player model");
+        super("Rotations", "Show silent rotations in third person");
         addSettings(mode, smoothness);
     }
 

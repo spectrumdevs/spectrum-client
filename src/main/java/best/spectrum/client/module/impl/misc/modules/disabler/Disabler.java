@@ -16,7 +16,6 @@ import best.spectrum.client.module.Module;
 import best.spectrum.client.module.impl.misc.modules.disabler.modes.GrimDisabler;
 import best.spectrum.client.module.setting.BooleanSetting;
 import best.spectrum.client.module.setting.EnumSetting;
-import best.spectrum.client.module.setting.SettingGroup;
 
 public final class Disabler extends Module {
     private enum Mode {
@@ -24,28 +23,25 @@ public final class Disabler extends Module {
     }
 
     private final EnumSetting<Mode> mode = EnumSetting.builder("mode", Mode.class)
-            .description("Disabler mode")
+            .description("Target anti-cheat")
             .defaultValue(Mode.GRIM)
             .build();
     private final BooleanSetting dropSetbacks = BooleanSetting.builder("drop-setbacks")
-            .description("Ignore player teleports with a negative ID")
+            .visibleWhen(() -> mode.get() == Mode.GRIM)
+            .description("Ignored teleports with negative IDs")
             .defaultValue(true)
             .build();
     private final BooleanSetting disableOnGround = BooleanSetting.builder("disable-on-ground")
-            .description("Pause the disabler while on the ground")
-            .defaultValue(true)
+            .visibleWhen(() -> mode.get() == Mode.GRIM)
+            .description("Only while airborne")
+            .defaultValue(false)
             .build();
     private final GrimDisabler grim = new GrimDisabler(dropSetbacks, disableOnGround);
 
     public Disabler() {
-        super("Disabler", "Sends packets for the selected disabler mode");
+        super("Disabler", "Prevent certain anti-cheat checks from occurring");
 
-        addSettings(mode);
-        addGroup(SettingGroup.builder("grim")
-                .visibleWhen(() -> mode.get() == Mode.GRIM)
-                .add(dropSetbacks)
-                .add(disableOnGround)
-                .build());
+        addSettings(mode, dropSetbacks, disableOnGround);
     }
 
     @Subscribe

@@ -35,13 +35,22 @@ configurations {
     }
 }
 
+fabricApi.configureTests {
+    createSourceSet = true
+    enableGameTests = false
+}
+
 dependencies {
+    gametestImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
     testImplementation platform('org.junit:junit-bom:6.1.3')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
     minecraft "com.mojang:minecraft:${minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${loader_version}"
+    // Minecraft supplies the rest of Netty. Keep these two modules on its version.
+    include implementation("io.netty:netty-handler-proxy:4.2.19.Final") { transitive = false }
+    include implementation("io.netty:netty-codec-socks:4.2.19.Final") { transitive = false }
     devAuthMod "me.djtheredstoner:DevAuth-fabric:${devauth_version}"
     developmentMods "com.viaversion:viafabricplus:${viafabricplus_version}"
     developmentMods "maven.modrinth:minihud:${minihud_version}"
@@ -51,6 +60,7 @@ dependencies {
     compileOnly "com.viaversion:viafabricplus-api:${viafabricplus_version}"
     compileOnly "maven.modrinth:minihud:${minihud_version}"
     compileOnly "maven.modrinth:malilib:${malilib_version}"
+    compileOnly "maven.modrinth:sodium:${sodium_version}"
     compileOnly files(xaero)
     compileOnly files(provider {
         zipTree(xaero.singleFile).matching { include 'META-INF/jars/xaerolib-*.jar' }.singleFile
@@ -68,6 +78,11 @@ loom {
             mods.from(configurations.developmentMods)
             systemProperties.put('devauth.enabled', 'true')
             systemProperties.put('devauth.account', 'main')
+        }
+        clientGameTest {
+            mods.setFrom([])
+            generateRunConfig.set(false)
+            programArguments.addAll('--graphicsBackend', 'OPENGL')
         }
         devMinimal {
             client()
@@ -92,8 +107,10 @@ java {
 }
 
 processResources {
+    def microsoftClientId = providers.gradleProperty('microsoft_client_id').getOrElse('').trim()
     def metadata = [
         version: project.version,
+        microsoftClientId: microsoftClientId ? UUID.fromString(microsoftClientId).toString() : '',
         // Fabric normalizes pre-release and release candidate version IDs.
         minecraft: minecraft_version.replaceAll(/-(pre|rc)-/, '-$1.'),
         loader: loader_version

@@ -42,7 +42,7 @@ public final class Flight extends Module {
     }
 
     private final EnumSetting<Mode> mode = EnumSetting.builder("mode", Mode.class)
-            .description("How flight movement is applied")
+            .description("Flight controls")
             .defaultValue(Mode.VELOCITY)
             .build();
     private final FloatSetting horizontal = FloatSetting.builder("horizontal-speed")
@@ -58,11 +58,11 @@ public final class Flight extends Module {
             .precision(2)
             .build();
     private final BooleanSetting cancelVelocity = BooleanSetting.builder("cancel-velocity")
-            .description("Cancels your velocity on disable")
+            .description("Immediate stop when Flight is disabled")
             .defaultValue(true)
             .build();
     private final BooleanSetting antiKick = BooleanSetting.builder("anti-kick")
-            .description("Prevent getting kicked on vanilla & paper")
+            .description("Protection against kicks for flying")
             .defaultValue(true)
             .build();
 
@@ -76,7 +76,7 @@ public final class Flight extends Module {
     private int antiKickTicksLeft;
 
     public Flight() {
-        super("Flight", "Various ways of flying around");
+        super("Flight", "Fly freely");
         addSettings(mode, horizontal, vertical, cancelVelocity, antiKick);
     }
 

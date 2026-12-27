@@ -9,21 +9,24 @@ package best.spectrum.client.module.impl.client.modules;
 
 import best.spectrum.client.compat.HudIntegrations;
 import best.spectrum.client.config.ConfigManager;
+import best.spectrum.client.event.FrameStartEvent;
 import best.spectrum.client.event.HudRenderEvent;
 import best.spectrum.client.event.InGameOverlayRenderEvent;
 import best.spectrum.client.event.ServerTimeEvent;
 import best.spectrum.client.event.Subscribe;
 import best.spectrum.client.event.WorldChangeEvent;
 import best.spectrum.client.module.Module;
+import best.spectrum.client.module.setting.BooleanSetting;
 import best.spectrum.client.module.setting.DoubleSetting;
 import best.spectrum.client.module.setting.EnumMultiSelectSetting;
 import best.spectrum.client.module.setting.IntSetting;
-import best.spectrum.client.module.setting.SettingGroup;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiScreen;
 import best.spectrum.client.ui.hud.HudLayout;
 import best.spectrum.client.ui.hud.HudWidget;
 import best.spectrum.client.ui.hud.LogoWidget;
+import best.spectrum.client.ui.hud.ModuleListWidget;
+import best.spectrum.client.ui.hud.RearViewWidget;
 import best.spectrum.client.util.ServerTickRate;
 import best.spectrum.client.util.render.GuiCanvas;
 import best.spectrum.client.util.render.GuiViewport;
@@ -47,7 +50,10 @@ import net.minecraft.client.gui.screens.options.OptionsSubScreen;
 import net.minecraft.client.gui.screens.social.SocialInteractionsScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
 
+import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -70,43 +76,44 @@ public final class HUD extends Module {
 
     private final DoubleSetting scale = DoubleSetting.builder("scale")
             .defaultValue(100D).bounds(50D, 200D).step(1D).unit("%")
-            .description("Resize all HUD widgets in game and in the editor.")
+            .description("Size of all HUD widgets")
             .build();
     private final IntSetting margin = IntSetting.builder("margin")
             .defaultValue(16).bounds(0, 64).step(1)
-            .description("Space between tiled widgets and the edges of the screen.")
+            .description("Space between tiled widgets and screen edges")
             .build();
     private final IntSetting padding = IntSetting.builder("padding")
             .defaultValue(5).bounds(0, 64).step(1)
-            .description("Space between tiled widgets, including wrapped rows and columns.")
+            .description("Space between tiled widgets")
             .build();
+    private final BooleanSetting aboveHotbar = BooleanSetting.builder("above-hotbar")
+            .defaultValue(true).description("Bottom-center widgets above the hotbar and status bars").build();
     private final EnumMultiSelectSetting<HideIn> hideIn = EnumMultiSelectSetting.builder("hide-in", HideIn.class)
             .defaultValue(Set.of(HideIn.F1, HideIn.F3, HideIn.PAUSE_MENU, HideIn.OPTIONS, HideIn.LOADING, HideIn.OVERLAYS, HideIn.OTHER_SCREENS))
-            .description("Hide the HUD when any selected screen or condition is active.")
+            .description("Screens and conditions that hide the HUD")
             .build();
     private final ServerTickRate tickRate = new ServerTickRate();
     private final PlayerRenderer player = new PlayerRenderer();
+    private final RearViewWidget rearView = new RearViewWidget();
     private final HudLayout layout;
+    private Rectangle playerList;
 
     public HUD() {
-        super("HUD", "Show the Spectrum HUD in game. Arrange widgets in HUD Editor.", true);
+        super("HUD", "Show HUD widgets in game", true);
         final List<HudWidget> widgets = new ArrayList<>();
         widgets.add(HudWidget.builder("logo", "Logo").size(66, 66).draw(new LogoWidget()));
         HudIntegrations.register(widgets);
+        widgets.add(new ModuleListWidget().widget());
         widgets.add(HudWidget.builder("fps", "FPS").text("FPS", () -> Integer.toString(Minecraft.getInstance().getFps())));
         widgets.add(HudWidget.builder("tps", "TPS").text("TPS", this::tps));
         widgets.add(HudWidget.builder("player", "Player").size(110, 144).draw((canvas, x, y, width, height) ->
                 player.draw(canvas.graphics(), x, y, x + width, y + height)));
         widgets.add(HudWidget.builder("coordinates", "Coordinates").at(HudLayout.Region.BOTTOM_RIGHT)
                 .text("XYZ", HUD::coordinates));
+        widgets.add(rearView.widget());
         layout = new HudLayout(widgets);
 
-        addGroup(SettingGroup.builder("appearance")
-                .add(scale)
-                .add(margin)
-                .add(padding)
-                .build());
-        addGroup(SettingGroup.builder("behavior").add(hideIn).build());
+        addSettings(scale, margin, padding, aboveHotbar, hideIn);
     }
 
     public HudLayout layout() {
@@ -117,9 +124,47 @@ public final class HUD extends Module {
         return GuiViewport.of(window, scale.get());
     }
 
+    public void includePlayerList(int left, int top, int right, int bottom) {
+        final int pixels = Minecraft.getInstance().getWindow().getGuiScale();
+        if (playerList == null) {
+            playerList = new Rectangle(left * pixels, top * pixels, (right - left) * pixels, (bottom - top) * pixels);
+        } else {
+            playerList.add(left * pixels, top * pixels);
+            playerList.add(right * pixels, bottom * pixels);
+        }
+    }
+
     public void draw(GuiCanvas canvas, boolean preview, float opacity, HudWidget dragged) {
         layout.draw(canvas, preview, ConfigManager.getInstance().clickGuiSettings().animationsEnabled(),
-                opacity, dragged, margin.get(), padding.get());
+                opacity, dragged, margin.get(), padding.get(), hotbarHeight(canvas), preview ? null : playerList);
+    }
+
+    public int bossBarOffset() {
+        final Minecraft client = Minecraft.getInstance();
+        if (isHidden(client)) return 0;
+
+        final Window window = client.getWindow();
+        final int switcher = (int) Math.ceil(ClickGuiController.switcherHeightPixels() / window.getGuiScale());
+        final float inset = layout.topCenterInset();
+        if (inset == 0) return switcher;
+
+        // The first vanilla label starts three GUI units below the top edge.
+        return Math.max(switcher, (int) Math.ceil(inset * viewport(window).pixelScale() / window.getGuiScale()) - 3);
+    }
+
+    private float hotbarHeight(GuiCanvas canvas) {
+        final Minecraft client = Minecraft.getInstance();
+        if (!aboveHotbar.get() || client.gameMode == null || client.gui.hud.isHidden()) return 0;
+        int height = 23; // Top of the selected slot.
+        if (client.gameMode.canHurtPlayer() && client.getCameraEntity() instanceof Player camera) {
+            // Match Hud.extractPlayerHealth, including the previous health shown while hearts flash.
+            final int shown = Math.max(client.gui.hud.displayHealth, Mth.ceil(camera.getHealth()));
+            final float health = Math.max(camera.getMaxHealth(), shown);
+            final int rows = Mth.ceil((health + Mth.ceil(camera.getAbsorptionAmount())) / 20F);
+            final int rowSpacing = Math.max(12 - rows, 3);
+            height = 49 + (rows - 1) * rowSpacing;
+        }
+        return height * client.getWindow().getGuiScale() * canvas.pixel();
     }
 
     public void draw(GuiGraphicsExtractor graphics, int guiScale) {
@@ -130,6 +175,16 @@ public final class HUD extends Module {
         } finally {
             graphics.pose().popMatrix();
         }
+    }
+
+    @Subscribe
+    private void onFrameStart(FrameStartEvent event) {
+        playerList = null;
+        final Minecraft client = event.client();
+        if (client.level == null || !rearView.widget().placement().visible() || isHidden(client)) return;
+        if (hideIn.get().contains(HideIn.F1) && client.gui.hud.isHidden()) return;
+
+        rearView.request(viewport(client.getWindow()));
     }
 
     @Subscribe

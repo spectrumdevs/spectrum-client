@@ -9,9 +9,11 @@ package best.spectrum.client.module;
 
 import best.spectrum.client.event.EventManager;
 import best.spectrum.client.module.input.Keybind;
+import best.spectrum.client.module.setting.EnumSetting;
 import best.spectrum.client.module.setting.KeybindSetting;
 import best.spectrum.client.module.setting.Setting;
 import best.spectrum.client.module.setting.SettingGroup;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -43,7 +45,15 @@ public abstract class Module {
     private final SettingGroup.Builder render = SettingGroup.builder("render");
     private List<SettingGroup> groups = new ArrayList<>();
     private ModuleCategory category;
-    private final KeybindSetting keybind = KeybindSetting.builder("bind").build();
+    private final KeybindSetting keybind = KeybindSetting.builder("bind")
+            .displayName("Key")
+            .description("Key or mouse button bound to the module")
+            .build();
+    private final EnumSetting<Keybind.Mode> keybindMode = EnumSetting.builder("keybind-mode", Keybind.Mode.class)
+            .displayName("Mode")
+            .description("Toggle on press or hold to stay active")
+            .defaultValue(Keybind.Mode.TOGGLE)
+            .build();
     private boolean enabled;
     private boolean transitioning;
 
@@ -127,6 +137,11 @@ public abstract class Module {
         return description;
     }
 
+    /** Return null to display the first mode in the module list. */
+    public @Nullable String hudSuffix() {
+        return null;
+    }
+
     public final ModuleCategory category() {
         return category;
     }
@@ -167,6 +182,10 @@ public abstract class Module {
 
     public final KeybindSetting keybindSetting() {
         return keybind;
+    }
+
+    public final EnumSetting<Keybind.Mode> keybindModeSetting() {
+        return keybindMode;
     }
 
     protected void onEnable() {

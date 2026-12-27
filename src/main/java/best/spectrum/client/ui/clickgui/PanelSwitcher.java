@@ -11,6 +11,7 @@ import best.spectrum.client.util.render.GuiCanvas;
 import best.spectrum.client.util.render.GuiViewport;
 import best.spectrum.client.util.render.font.FontRenderer;
 import best.spectrum.client.util.render.font.FontRenderer.Weight;
+import net.minecraft.client.input.KeyEvent;
 
 import static best.spectrum.client.util.render.Renderer2d.BOTTOM_LEFT;
 import static best.spectrum.client.util.render.Renderer2d.BOTTOM_RIGHT;
@@ -19,6 +20,11 @@ final class PanelSwitcher {
     private static final float HEIGHT = 24;
     private static final float TAB_WIDTH = 92;
     private static final float TEXT_SIZE = 12.5f;
+
+    static boolean matchesShortcut(KeyEvent event) {
+        // Tab alone moves focus forward. Ctrl+Shift+Tab moves it backward.
+        return event.isCycleFocus() && event.hasControlDown() != event.hasShiftDown();
+    }
 
     static Rect bounds(GuiViewport view) {
         final float scale = Math.clamp(view.boardScale(), .8f, 1f) / view.boardScale();

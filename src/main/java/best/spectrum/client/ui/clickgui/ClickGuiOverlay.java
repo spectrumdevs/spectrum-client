@@ -24,6 +24,7 @@ import best.spectrum.client.ui.clickgui.DropdownPanel.RowLayout;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
 import best.spectrum.client.ui.component.ActionButton;
 import best.spectrum.client.ui.component.Dropdown;
+import best.spectrum.client.ui.component.KeybindControl;
 import best.spectrum.client.ui.component.SettingControl;
 import best.spectrum.client.ui.component.SettingControl.ImeBounds;
 import best.spectrum.client.ui.component.TextBuffer;
@@ -204,6 +205,11 @@ public final class ClickGuiOverlay {
         PanelSwitcher.draw(paint, progress, mouseX, mouseY);
     }
 
+    public float switcherHeightPixels() {
+        if (editingHud && editor.previewing()) return 0;
+        return PanelSwitcher.bounds(viewport).height() * viewport.pixelScale();
+    }
+
     private void drawPanels(GuiCanvas paint) {
         boolean overSearch = searchOpen && search.bounds().contains(mouseX, mouseY);
         boolean overTrack = horizontalTrack != null && horizontalTrack.contains(mouseX, mouseY);
@@ -356,7 +362,9 @@ public final class ClickGuiOverlay {
         if (row instanceof WidgetRow widgetRow) {
             editor.select(widgetRow);
         }
-        if (button == MOUSE_BUTTON_RIGHT && panel.canRevealSettings(row)) {
+        if (button == MOUSE_BUTTON_MIDDLE && row instanceof ModuleRow module && module.keybind != null) {
+            module.keybind.beginCapture(context);
+        } else if (button == MOUSE_BUTTON_RIGHT && panel.canRevealSettings(row)) {
             keyboardFocus = row;
             row.expanded = !row.expanded;
             removeHiddenFocus();
@@ -465,7 +473,7 @@ public final class ClickGuiOverlay {
             return;
         }
 
-        if (key == KEY_TAB && event.hasControlDown()) {
+        if (PanelSwitcher.matchesShortcut(event)) {
             if (!event.repeat()) {
                 switchPanel(!editingHud);
             }
@@ -495,7 +503,7 @@ public final class ClickGuiOverlay {
             if (dispatch(owner, () -> owner.keyPressed(context, event))) {
                 if (owner == search) {
                     syncSearch();
-                } else if (focus == owner && isNavigation(key)) {
+                } else if (focus == owner && !(owner instanceof KeybindControl) && isNavigation(key)) {
                     revealFocusedControl();
                 }
                 return;
@@ -639,6 +647,10 @@ public final class ClickGuiOverlay {
             group.folded = activation ? !group.folded : key == KEY_LEFT;
             focusVisible = true;
         }
+    }
+
+    public boolean capturesInput() {
+        return focus == search || ownsOpener();
     }
 
     private boolean ownsOpener() {
@@ -1010,7 +1022,10 @@ public final class ClickGuiOverlay {
         final Row owner = controlOwners.get(control);
         if (owner == null || !control.isVisible()) return false;
         final DropdownPanel panel = panelOf(owner);
-        return !panel.folded && panel.filteredRows.contains(owner) && owner.expanded && owner.hasOpenGroup(control);
+        if (panel.folded || !panel.filteredRows.contains(owner)) return false;
+        // Middle-click capture uses the module row itself, even with its settings collapsed.
+        if (control instanceof KeybindControl keybind && keybind.isCapturing()) return true;
+        return owner.expanded && owner.hasOpenGroup(control);
     }
 
     private void cancelPointer() {
@@ -1120,7 +1135,7 @@ public final class ClickGuiOverlay {
                     layout(currentViewport());
                     config.rememberClickGuiState(snapshot());
                 }
-                config.saveAfterSettingChange(owner);
+                config.saveAfterSettingChange(owner, dispatched.setting());
                 if (!needle.isEmpty()) {
                     panelOf(row).filter(needle);
                 }

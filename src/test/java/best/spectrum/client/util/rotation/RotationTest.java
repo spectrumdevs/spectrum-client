@@ -39,6 +39,41 @@ class RotationTest {
     }
 
     @Test
+    void retargetingChangesOnlyTheOwnersPendingSilentLook() {
+        final RotationManager rotations = new RotationManager();
+        final Module owner = new Module("Owner", "") {};
+        final Rotation sent = new Rotation(0F, 80F);
+        rotations.trackSentRotation(null, sent);
+        rotations.resolve(new Request(owner, sent, RotationMode.SILENT, 1, true, false));
+
+        rotations.retargetAfterMovement(new Module("Other", "") {}, TARGET, false);
+        assertEquals(sent, rotations.resolved());
+        rotations.retargetAfterMovement(owner, TARGET, false);
+        assertEquals(TARGET, rotations.resolved());
+        assertEquals(sent, rotations.lastSent());
+        rotations.trackSentRotation(null, TARGET);
+        assertEquals(TARGET, rotations.lastSent());
+
+        rotations.resolve(new Request(owner, sent, RotationMode.CAMERA, 1, false, true));
+        rotations.retargetAfterMovement(owner, TARGET, false);
+        assertEquals(sent, rotations.resolved());
+    }
+
+    @Test
+    void directionalMovementKeepsTheYawUsedForTravelButRefreshesPitch() {
+        final RotationManager rotations = new RotationManager();
+        final Module owner = new Module("Owner", "") {};
+        final Rotation travel = new Rotation(-54F, 84F);
+        final Rotation aim = new Rotation(-69F, 87F);
+        rotations.resolve(new Request(owner, travel, RotationMode.SILENT, 1, true, false));
+
+        rotations.retargetAfterMovement(owner, aim, true);
+        assertEquals(new Rotation(travel.yaw(), aim.pitch()), rotations.resolved());
+        rotations.retargetAfterMovement(owner, aim, false);
+        assertEquals(aim, rotations.resolved());
+    }
+
+    @Test
     void correctionWrapsYawAcrossTheCameraBoundary() {
         assertEquals(FORWARD, RotationManager.correct(FORWARD, 179F, -179F));
         assertEquals(FORWARD, RotationManager.correct(FORWARD, -179F, 539F));

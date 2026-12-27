@@ -11,9 +11,11 @@ import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.SendMovementPacketsEvent;
 import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.impl.movement.modules.Flight;
+import best.spectrum.client.module.impl.player.modules.NoSlow;
 import best.spectrum.client.util.rotation.Rotation;
 import best.spectrum.client.util.rotation.RotationManager;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.Minecraft;
@@ -22,6 +24,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -95,10 +98,11 @@ abstract class LocalPlayerMixin {
             lastHorizontalCollision = player.horizontalCollision;
             spectrum$lastReplacementPosition = null;
         } else {
-            // Use-item and teleport packets can change the server direction outside vanilla's movement cache.
+            // Correct a stale cache without hiding a look change that vanilla would send with movement.
             final RotationManager rotations = RotationManager.getInstance();
             final Rotation sent = rotations.lastSent();
-            if (rotations.resolved() != null && sent != null) {
+            if (sent != null && yRotLast == rotations.movementYaw(player, player.getYRot())
+                    && xRotLast == rotations.movementPitch(player, player.getXRot())) {
                 yRotLast = sent.yaw();
                 xRotLast = sent.pitch();
             }
@@ -128,6 +132,38 @@ abstract class LocalPlayerMixin {
             original.call(connection, event.replacement());
         }
         EventManager.getInstance().post(new SendMovementPacketsEvent.Post(player));
+    }
+
+    @ModifyReturnValue(method = "itemUseSpeedMultiplier", at = @At("RETURN"))
+    private float spectrum$itemUseSpeed(float multiplier) {
+        final NoSlow noSlow = spectrum$noSlow();
+        if (multiplier >= 1F || noSlow == null) return multiplier;
+
+        final LocalPlayer player = (LocalPlayer) (Object) this;
+        final boolean jumping = player.onGround() && player.input.keyPresses.jump() && player.noJumpDelay == 0
+                && !player.isInLiquid();
+        return noSlow.removesSlowdown(player.tickCount, jumping) ? 1F : multiplier;
+    }
+
+    @ModifyReturnValue(method = "isSlowDueToUsingItem", at = @At("RETURN"))
+    private boolean spectrum$itemPreventsSprinting(boolean slow) {
+        final NoSlow noSlow = spectrum$noSlow();
+        return noSlow != null ? !noSlow.allowsSprinting() : slow;
+    }
+
+    // Vanilla also checks this when deciding whether to end an existing sprint.
+    @ModifyReturnValue(method = "isSprintingPossible", at = @At("RETURN"))
+    private boolean spectrum$canSprintWhileUsingItem(boolean possible) {
+        final NoSlow noSlow = spectrum$noSlow();
+        return possible && (noSlow == null || noSlow.allowsSprinting());
+    }
+
+    @Unique
+    private @Nullable NoSlow spectrum$noSlow() {
+        final LocalPlayer player = (LocalPlayer) (Object) this;
+        if (!player.isUsingItem()) return null;
+        return ModuleManager.getInstance().active(NoSlow.class)
+                .filter(noSlow -> noSlow.appliesTo(player.getUseItem())).orElse(null);
     }
 
     @ModifyExpressionValue(method = "aiStep", at = @At(value = "FIELD",

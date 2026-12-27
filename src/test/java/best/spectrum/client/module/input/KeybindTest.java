@@ -8,8 +8,10 @@
 package best.spectrum.client.module.input;
 
 import best.spectrum.client.module.input.BindCandidate.Result;
+import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.InputConstants.Key;
+import net.minecraft.client.KeyMapping;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -19,6 +21,7 @@ import static com.mojang.blaze3d.platform.InputConstants.MOD_SHIFT;
 import static com.mojang.blaze3d.platform.InputConstants.Type.KEYBOARD;
 import static com.mojang.blaze3d.platform.InputConstants.Type.MOUSE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class KeybindTest {
     private final BindCandidate candidate = new BindCandidate();
@@ -72,6 +75,34 @@ class KeybindTest {
         assertEquals(Result.WAITING, candidate.release(control));
         assertEquals(Result.ACCEPTED, candidate.release(sideButton));
         assertEquals(new Keybind(sideButton, MOD_CONTROL), candidate.bind());
+    }
+
+    @Test
+    void clickGuiReservesItsCurrentKeyOrMouseButtonAndAllowsRetry() {
+        final KeyMapping opener = new KeyMapping(ClickGuiController.OPEN_KEY_NAME, InputConstants.KEY_RSHIFT,
+                KeyMapping.Category.MISC);
+        final Key sideButton = MOUSE.getOrCreate(InputConstants.MOUSE_BUTTON_4);
+        try {
+            candidate.press(shift, MOD_SHIFT);
+            assertEquals(Result.RESERVED, candidate.release(shift));
+            assertNull(candidate.bind());
+            assertEquals("Reserved for ClickGUI", candidate.conflict());
+
+            opener.setKey(letter);
+            candidate.press(letter, MOD_CONTROL);
+            assertEquals(Result.RESERVED, candidate.release(letter));
+
+            opener.setKey(sideButton);
+            candidate.press(sideButton, 0);
+            assertEquals(Result.RESERVED, candidate.release(sideButton));
+
+            candidate.press(shift, MOD_SHIFT);
+            assertEquals(Result.ACCEPTED, candidate.release(shift));
+            assertEquals(new Keybind(shift, 0), candidate.bind());
+            assertNull(candidate.conflict());
+        } finally {
+            opener.setKey(InputConstants.UNKNOWN);
+        }
     }
 
     @Test

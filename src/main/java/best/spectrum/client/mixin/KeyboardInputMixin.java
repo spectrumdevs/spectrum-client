@@ -7,6 +7,9 @@
 
 package best.spectrum.client.mixin;
 
+import best.spectrum.client.module.impl.player.modules.InvMove;
+import best.spectrum.client.module.impl.player.modules.Safewalk;
+import best.spectrum.client.module.impl.player.modules.automlg.AutoMLG;
 import best.spectrum.client.util.rotation.RotationManager;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.client.player.KeyboardInput;
@@ -19,6 +22,10 @@ abstract class KeyboardInputMixin {
     // Change the key snapshot before vanilla derives both sprint eligibility and the movement vector from it.
     @ModifyExpressionValue(method = "tick", at = @At(value = "NEW", target = "Lnet/minecraft/world/entity/player/Input;"))
     private Input spectrum$movementInput(Input input) {
-        return RotationManager.getInstance().movementInput((KeyboardInput) (Object) this, input);
+        final KeyboardInput source = (KeyboardInput) (Object) this;
+        final Input guiInput = InvMove.movementInput(source, input);
+        final Input movement = Safewalk.movementInput(source, guiInput);
+        final Input corrected = RotationManager.getInstance().movementInput(source, movement);
+        return AutoMLG.movementInput(source, corrected);
     }
 }

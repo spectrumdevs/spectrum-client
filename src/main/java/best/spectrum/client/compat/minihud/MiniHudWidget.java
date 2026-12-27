@@ -28,10 +28,12 @@ import java.util.Map;
 public final class MiniHudWidget implements HudWidget.Painter {
     private static final String TITLE = "MiniHUD";
     private static final List<String> SAMPLE_LINES = List.of("FPS: 144", "Time: 12:00", "Facing: north");
-    private final BooleanSetting showTitle = BooleanSetting.builder("show-title").build();
+    private final BooleanSetting showTitle = BooleanSetting.builder("show-title")
+            .description("MiniHUD title above the text").build();
     private final BooleanSetting disableTextBackdrop = BooleanSetting.builder("disable-text-backdrop")
+            .displayName("Hide Text Background")
             .defaultValue(true)
-            .description("Hide MiniHUD's background behind each line of text.")
+            .description("MiniHUD text without a background")
             .build();
     private final AnimationManager animations = new AnimationManager();
     private final Map<RowKey, Row> rows = new LinkedHashMap<>();

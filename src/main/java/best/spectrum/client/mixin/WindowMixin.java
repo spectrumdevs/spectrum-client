@@ -8,6 +8,7 @@
 package best.spectrum.client.mixin;
 
 import best.spectrum.client.SpectrumClient;
+import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -45,6 +46,7 @@ abstract class WindowMixin {
     @Inject(method = "onFocus", at = @At("RETURN"))
     private void spectrum$clearClickGuiFocus(boolean focused, CallbackInfo callback) {
         if (!focused) {
+            ModuleManager.onInputLost();
             ClickGuiController.focusLost();
         }
     }

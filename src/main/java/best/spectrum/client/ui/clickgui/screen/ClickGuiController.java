@@ -68,6 +68,14 @@ public final class ClickGuiController {
         return session != null;
     }
 
+    public static boolean capturesInput() {
+        return session != null && (session.isClosing() || overlay.capturesInput());
+    }
+
+    public static float switcherHeightPixels() {
+        return isActive() ? overlay.switcherHeightPixels() : 0;
+    }
+
     /** Let the compositor draw the live HUD and the editor preview in a single pass. */
     public static boolean deferHud() {
         if (session == null) return false;
@@ -160,6 +168,11 @@ public final class ClickGuiController {
         }
     }
 
+    public static boolean isOpener(InputConstants.Key key) {
+        final KeyMapping mapping = KeyMapping.get(OPEN_KEY_NAME);
+        return mapping != null && mapping.matches(key);
+    }
+
     public static boolean key(Minecraft minecraft, int action, KeyEvent event) {
         update(minecraft);
         int key = event.key();
@@ -193,8 +206,7 @@ public final class ClickGuiController {
             return true;
         }
 
-        KeyMapping mapping = KeyMapping.get(OPEN_KEY_NAME);
-        boolean opener = pressed && mapping != null && !mapping.isUnbound() && mapping.matches(event);
+        final boolean opener = pressed && isOpener(InputConstants.getKey(event));
         if (session == null) {
             if (!opener || !mayOpen(minecraft)) {
                 return false;
@@ -249,9 +261,7 @@ public final class ClickGuiController {
         }
 
         consumedButtons.remove(button);
-        KeyMapping mapping = KeyMapping.get(OPEN_KEY_NAME);
-        boolean opener = mapping != null && !mapping.isUnbound()
-                && mapping.matches(InputConstants.Type.MOUSE.getOrCreate(button));
+        final boolean opener = isOpener(InputConstants.Type.MOUSE.getOrCreate(button));
         if (session == null) {
             if (action == PRESS && opener && mayOpen(minecraft)) {
                 requestOpen(minecraft);

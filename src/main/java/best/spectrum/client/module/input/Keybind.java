@@ -19,6 +19,8 @@ import static com.mojang.blaze3d.platform.InputConstants.MOD_SHIFT;
 import static com.mojang.blaze3d.platform.InputConstants.MOD_SUPER;
 
 public record Keybind(InputConstants.Key key, int modifiers) {
+    public enum Mode { TOGGLE, HOLD }
+
     private static final int MODIFIER_MASK = MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_SUPER;
     public static final Keybind UNBOUND = new Keybind(InputConstants.UNKNOWN, 0);
 
@@ -37,6 +39,12 @@ public record Keybind(InputConstants.Key key, int modifiers) {
 
     public boolean isBound() {
         return !InputConstants.UNKNOWN.equals(key);
+    }
+
+    public boolean releasedBy(InputConstants.Key released, int remainingModifiers) {
+        // A chord ends when its main key or the last side of a required modifier goes up.
+        final int modifier = modifierMask(released);
+        return key.equals(released) || (modifiers & modifier) != 0 && (remainingModifiers & modifier) == 0;
     }
 
     public String label() {

@@ -14,6 +14,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 
 import static com.mojang.blaze3d.platform.InputConstants.PRESS;
+import static com.mojang.blaze3d.platform.InputConstants.RELEASE;
 
 public final class ModuleInput {
     private ModuleInput() {
@@ -26,15 +27,19 @@ public final class ModuleInput {
     }
 
     public static void onKeyboard(ModuleManager manager, int action, KeyEvent event) {
-        if (action == PRESS && !event.repeat()) {
-            manager.dispatchKeybind(Keybind.fromInput(InputConstants.getKey(event), event.modifiers()));
-        }
+        if (event.repeat()) return;
+        handle(manager, action, InputConstants.getKey(event), event.modifiers());
     }
 
     public static void onMouse(ModuleManager manager, int action, MouseButtonInfo event) {
+        handle(manager, action, InputConstants.Type.MOUSE.getOrCreate(event.button()), event.modifiers());
+    }
+
+    private static void handle(ModuleManager manager, int action, InputConstants.Key key, int modifiers) {
         if (action == PRESS) {
-            InputConstants.Key key = InputConstants.Type.MOUSE.getOrCreate(event.button());
-            manager.dispatchKeybind(Keybind.fromInput(key, event.modifiers()));
+            manager.dispatchKeybind(Keybind.fromInput(key, modifiers));
+        } else if (action == RELEASE) {
+            manager.releaseKeybind(key, modifiers);
         }
     }
 }

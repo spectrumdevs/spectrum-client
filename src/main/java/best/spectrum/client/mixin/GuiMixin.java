@@ -11,6 +11,7 @@ import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.HudRenderEvent;
 import best.spectrum.client.event.InGameOverlayRenderEvent;
 import best.spectrum.client.event.InGameOverlayRenderEvent.Layer;
+import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -43,11 +44,17 @@ abstract class GuiMixin {
     @Inject(method = "setScreen", at = @At(value = "FIELD", opcode = Opcodes.PUTFIELD, shift = At.Shift.AFTER,
             target = "Lnet/minecraft/client/gui/Gui;screen:Lnet/minecraft/client/gui/screens/Screen;"))
     private void spectrum$checkClickGuiScreen(Screen screen, CallbackInfo callback) {
+        if (screen != null) {
+            ModuleManager.onInputLost();
+        }
         ClickGuiController.checkBaseGestureContext(minecraft);
     }
 
     @Inject(method = "setOverlay", at = @At("RETURN"))
     private void spectrum$checkClickGuiOverlay(Overlay overlay, CallbackInfo callback) {
+        if (overlay != null) {
+            ModuleManager.onInputLost();
+        }
         ClickGuiController.checkBaseGestureContext(minecraft);
     }
 

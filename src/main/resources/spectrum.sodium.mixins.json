@@ -1,0 +1,13 @@
+{
+    "required": false,
+    "package": "best.spectrum.client.mixin.sodium",
+    "plugin": "best.spectrum.client.compat.HudMixinPlugin",
+    "compatibilityLevel": "JAVA_25",
+    "client": [
+        "SodiumWorldRendererMixin",
+        "ViewportAccessor"
+    ],
+    "injectors": {
+        "defaultRequire": 1
+    }
+}

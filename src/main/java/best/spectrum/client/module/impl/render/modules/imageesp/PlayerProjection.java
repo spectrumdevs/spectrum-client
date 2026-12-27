@@ -31,7 +31,7 @@ final class PlayerProjection {
     }
 
     static ScreenRectangle project(AABB box, Matrix4fc projection, Vec3 camera, int width, int height) {
-        if (width <= 0 || height <= 0) return null;
+        if (width <= 0 || height <= 0 || box.contains(camera)) return null;
 
         final PlayerProjection bounds = new PlayerProjection();
         final Vector4f[] corners = new Vector4f[8];

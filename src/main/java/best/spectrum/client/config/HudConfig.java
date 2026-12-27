@@ -23,8 +23,6 @@ import com.google.gson.JsonPrimitive;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -49,26 +47,13 @@ final class HudConfig {
         return path;
     }
 
-    boolean isPersisted() {
-        return saved != null;
-    }
-
-    void restore(JsonElement legacyLayout, JsonElement legacySettings) throws IOException {
+    void restore() throws IOException {
         final JsonFile file = JsonFile.readForUpdate(path);
-        if (file.isMissing()) {
-            if (legacyLayout instanceof JsonObject data) {
-                JsonFile.mergeChanges(file.encoded(), data.deepCopy());
-            }
-            if (legacySettings != null) {
-                file.encoded().add("settings", legacySettings.deepCopy());
-            }
-        }
-
         final Document document = read(file.encoded());
         document.updates().forEach(Runnable::run);
         final JsonObject snapshot = snapshot();
-        if (file.needsRepair(document.malformed()) || file.encoded().has("flows")) {
-            write(file, snapshot, !file.isMissing() && document.malformed());
+        if (file.needsRepair(document.malformed())) {
+            write(file, snapshot, document.malformed());
         }
         saved = snapshot;
     }
@@ -83,7 +68,6 @@ final class HudConfig {
     }
 
     private static void write(JsonFile file, JsonObject snapshot, boolean malformed) throws IOException {
-        file.encoded().remove("flows");
         JsonFile.mergeChanges(file.encoded(), snapshot);
         file.write(malformed);
     }
@@ -144,16 +128,6 @@ final class HudConfig {
             layout.restoreOrder(order);
         });
 
-        final EnumMap<Region, LegacyFlow> legacy = new EnumMap<>(Region.class);
-        final JsonObject flows = reader.object(data.get("flows"));
-        for (final Region region : Region.values()) {
-            if (region == Region.FREE || !flows.has(region.name())) continue;
-            final LegacyFlow flow = reader.enumValue(flows.get(region.name()), LegacyFlow.class);
-            if (flow != null) {
-                legacy.put(region, flow);
-            }
-        }
-
         final JsonObject widgets = reader.object(data.get("widgets"));
         for (final HudWidget widget : layout.widgets()) {
             if (!widgets.has(widget.id())) continue;
@@ -161,9 +135,6 @@ final class HudConfig {
             final JsonObject entry = reader.object(widgets.get(widget.id()));
             final Placement placement = reader.placement(entry);
             if (placement != null) {
-                if (entry.has("flow")) {
-                    legacy.remove(placement.region());
-                }
                 updates.add(() -> widget.place(placement));
             }
             for (final Setting<?> setting : widget.settings()) {
@@ -174,34 +145,7 @@ final class HudConfig {
             }
         }
 
-        legacy.forEach((region, flow) -> updates.add(() -> migrateFlow(region, flow)));
         return new Document(updates, reader.malformed);
-    }
-
-    private enum LegacyFlow {
-        RIGHT, DOWN, LEFT, UP
-    }
-
-    private void migrateFlow(Region region, LegacyFlow direction) {
-        final boolean row = direction == LegacyFlow.RIGHT || direction == LegacyFlow.LEFT;
-        final List<String> order = new ArrayList<>(layout.order());
-        final List<Integer> indices = new ArrayList<>();
-        for (final HudWidget widget : layout.widgets()) {
-            final Placement placement = widget.placement();
-            if (placement.region() != region) continue;
-            widget.place(placement.withFlow(row ? Flow.ROW : Flow.COLUMN));
-            indices.add(order.indexOf(widget.id()));
-        }
-
-        // The old layout visited outward-facing corners in reverse, including hidden tiles.
-        final boolean reverse = row ? region.right == (direction == LegacyFlow.RIGHT)
-                : region.bottom == (direction == LegacyFlow.DOWN);
-        if (!reverse || indices.size() < 2) return;
-        Collections.sort(indices);
-        for (int i = 0; i < indices.size() / 2; i++) {
-            Collections.swap(order, indices.get(i), indices.get(indices.size() - 1 - i));
-        }
-        layout.restoreOrder(order);
     }
 
     private record Document(List<Runnable> updates, boolean malformed) {

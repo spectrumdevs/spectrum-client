@@ -46,7 +46,7 @@ final class HudEditor {
     private float toHud;
     private Drag drag;
     private boolean moved;
-    private boolean changingCorner;
+    private boolean changingRegion;
 
     HudEditor(HUD hud, ClickGuiState state) {
         this.hud = hud;
@@ -80,7 +80,7 @@ final class HudEditor {
             canvas.backdrop(0, 0, canvas.width(), canvas.height());
         }
         canvas.rect(0, 0, canvas.width(), canvas.height(), menu ? 0x9c041627 : 0x5004172b);
-        if (changingCorner && !preview) {
+        if (changingRegion && !preview) {
             highlightRegion(canvas, selected.placement().region());
         }
 
@@ -120,9 +120,9 @@ final class HudEditor {
     }
 
     private static void highlightRegion(GuiCanvas canvas, Region region) {
-        final float w = canvas.width() / 2;
+        final float w = canvas.width() / 3;
         final float h = canvas.height() / 2;
-        final float x = region.right ? w : 0;
+        final float x = region.column * w;
         final float y = region.bottom ? h : 0;
         canvas.rect(x, y, w, h, 0x222e99e9);
         canvas.outline(x, y, w, h, 0, 2 * canvas.pixel(), DropdownPanel.FRAME_COLOR);
@@ -192,12 +192,12 @@ final class HudEditor {
         y *= toHud;
         if (!moved && drag.withinThreshold(x, y)) return;
         moved = true;
-        changingCorner = drag.reorder() != null && (modifiers & InputConstants.MOD_SHIFT) != 0;
+        changingRegion = drag.reorder() != null && (modifiers & InputConstants.MOD_SHIFT) != 0;
         if (drag.reorder() == null) {
             move(x - drag.offsetX(), y - drag.offsetY());
-        } else if (changingCorner) {
+        } else if (changingRegion) {
             drag.reorder().cancel();
-            final Region region = Region.corner(x >= viewport.width() / 2, y >= viewport.height() / 2);
+            final Region region = Region.at(x / viewport.width(), y >= viewport.height() / 2);
             selected.place(drag.original().tiled(region));
         } else {
             if (selected.placement().region() != drag.original().region()) {
@@ -228,7 +228,7 @@ final class HudEditor {
         }
         drag = null;
         moved = false;
-        changingCorner = false;
+        changingRegion = false;
     }
 
     boolean isDragging() {

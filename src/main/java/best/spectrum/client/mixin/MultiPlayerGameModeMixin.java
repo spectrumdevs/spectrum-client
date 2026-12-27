@@ -10,18 +10,60 @@ package best.spectrum.client.mixin;
 import best.spectrum.client.event.AttackEvent;
 import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.UseItemEvent;
+import best.spectrum.client.module.ModuleManager;
+import best.spectrum.client.module.impl.combat.modules.Criticals;
+import best.spectrum.client.module.impl.player.modules.AutoTool;
+import best.spectrum.client.module.impl.player.modules.automlg.AutoMLG;
+import best.spectrum.client.util.placement.PlacementManager;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.protocol.Packet;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(MultiPlayerGameMode.class)
 abstract class MultiPlayerGameModeMixin {
+    @WrapWithCondition(method = "tick", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;ensureHasSentCarriedItem()V"))
+    private boolean spectrum$syncHotbar(MultiPlayerGameMode gameMode) {
+        if (PlacementManager.getInstance().keepSilentSlot(Minecraft.getInstance())) return false;
+        final AutoMLG mlg = ModuleManager.getInstance().active(AutoMLG.class).orElse(null);
+        if (mlg != null && mlg.keepSupportSlot(Minecraft.getInstance())) return false;
+        final AutoTool autoTool = ModuleManager.getInstance().active(AutoTool.class).orElse(null);
+        return autoTool == null || !autoTool.keepTool(Minecraft.getInstance());
+    }
+
+    @WrapMethod(method = {"startDestroyBlock", "continueDestroyBlock"})
+    private boolean spectrum$mine(BlockPos pos, Direction direction, Operation<Boolean> original) {
+        final AutoTool autoTool = ModuleManager.getInstance().active(AutoTool.class).orElse(null);
+        if (autoTool == null) return original.call(pos, direction);
+        return autoTool.mine(Minecraft.getInstance(), () -> original.call(pos, direction));
+    }
+
+    @WrapOperation(method = "attack", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/multiplayer/ClientPacketListener;send(Lnet/minecraft/network/protocol/Packet;)V"))
+    private void spectrum$criticalAttack(ClientPacketListener connection, Packet<?> packet, Operation<Void> original,
+                                         @Local(argsOnly = true) Player player, @Local(argsOnly = true) Entity target) {
+        final Criticals criticals = ModuleManager.getInstance().active(Criticals.class).orElse(null);
+        if (criticals != null && player instanceof LocalPlayer localPlayer
+                && criticals.sendAttack(localPlayer, target, packet)) return;
+
+        original.call(connection, packet);
+    }
+
     @WrapMethod(method = "attack")
     private void spectrum$attack(Player player, Entity target, Operation<Void> original) {
         if (!(player instanceof LocalPlayer localPlayer)) {

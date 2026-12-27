@@ -14,6 +14,7 @@ import best.spectrum.client.module.Module;
 import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.impl.client.modules.ClickGUI;
 import best.spectrum.client.module.impl.client.modules.HUD;
+import best.spectrum.client.module.setting.Setting;
 import best.spectrum.client.util.ChatFormatter;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -114,7 +115,11 @@ public final class ConfigManager {
 
     public LoadResult loadConfig(String name) throws IOException {
         final JsonObject encoded = JsonFile.read(savedConfigPath(name));
-        final List<String> skipped = applyModules(profiles.decode(encoded, true));
+        final Profile profile = profiles.decode(encoded, true);
+        if (profile.malformed()) {
+            throw new IOException("Malformed module profile: " + name);
+        }
+        final List<String> skipped = applyModules(profile);
         try {
             saveActive();
             return new LoadResult(skipped, null);
@@ -151,24 +156,21 @@ public final class ConfigManager {
         }
 
         restoreClient();
-        final JsonFile active = JsonFile.readForUpdate(activeFile);
-        final JsonFile clickGuiFile = JsonFile.readForUpdate(clickGui.path());
         try {
-            hud.restore(clickGuiFile.encoded().get(ClickGuiConfig.LEGACY_HUD),
-                    legacyHudSettings(active));
+            hud.restore();
         } catch (IOException failure) {
             LOGGER.error("Could not restore HUD config at {}", hud.path(), failure);
         }
         try {
-            clickGui.restore(clickGuiFile, hud.isPersisted());
+            clickGui.restore();
         } catch (IOException failure) {
             LOGGER.error("Could not restore ClickGUI config at {}", clickGui.path(), failure);
         }
 
+        final JsonFile active = JsonFile.readForUpdate(activeFile);
         final Profile profile = profiles.decode(active.encoded(), true);
         applyModules(profile);
-        if (active.needsRepair(profile.malformed()) || active.encoded().has(clickGuiSettings.id())
-                || hud.isPersisted() && legacyHudSettings(active) != null) {
+        if (active.needsRepair(profile.malformed()) || active.encoded().has(clickGuiSettings.id())) {
             try {
                 writeModules(active, profile);
             } catch (IOException failure) {
@@ -200,10 +202,6 @@ public final class ConfigManager {
         return savedConfigs.resolve(name + JSON_EXTENSION);
     }
 
-    private JsonElement legacyHudSettings(JsonFile file) {
-        return file.encoded().get(hudModule.id()) instanceof JsonObject hudEntry ? hudEntry.get("settings") : null;
-    }
-
     private List<String> applyModules(Profile profile) {
         // Decode visits originals first, then clones in file order. Only the winner runs onEnable.
         final Map<Module, Module> owners = new HashMap<>();
@@ -213,12 +211,10 @@ public final class ConfigManager {
             }
         }
 
+        modules.releaseAllKeybinds();
         modules.replaceClones(profile.states().stream().map(State::module).filter(Module::isClone).toList());
         for (final State state : profile.states()) {
             state.settings().forEach(Runnable::run);
-            if (state.module().isToggleable()) {
-                modules.setKeybind(state.module(), state.bind());
-            }
         }
 
         final List<String> skipped = new ArrayList<>();
@@ -258,10 +254,10 @@ public final class ConfigManager {
         saveModules(activeFile);
     }
 
-    public void saveAfterSettingChange(Module module) {
+    public void saveAfterSettingChange(Module module, Setting<?> setting) {
         if (module == clickGuiSettings) {
             saveClickGuiAndLog(true);
-        } else if (module == hudModule) {
+        } else if (module == hudModule && setting != module.keybindSetting() && setting != module.keybindModeSetting()) {
             saveHudAndLog(true);
         } else {
             saveActiveAfterChange();
@@ -270,7 +266,7 @@ public final class ConfigManager {
 
     private void saveClickGuiAndLog(boolean reportInChat) {
         try {
-            clickGui.save(hud.isPersisted());
+            clickGui.save();
         } catch (IOException failure) {
             LOGGER.warn("Could not write ClickGUI config to {}", clickGui.path(), failure);
             if (reportInChat) {
@@ -306,9 +302,6 @@ public final class ConfigManager {
 
     private void writeModules(JsonFile file, Profile profile) throws IOException {
         file.encoded().remove(clickGuiSettings.id());
-        if (hud.isPersisted() && file.encoded().get(hudModule.id()) instanceof JsonObject hudEntry) {
-            hudEntry.remove("settings");
-        }
         profiles.encode(file.encoded(), profile);
         file.write(profile.malformed());
     }

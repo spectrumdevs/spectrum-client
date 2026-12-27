@@ -7,6 +7,7 @@
 
 package best.spectrum.client.util.render;
 
+import com.mojang.authlib.GameProfile;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.PlayerSkinWidget;
@@ -27,6 +28,7 @@ public final class PlayerRenderer {
     private static final Quaternionfc PORTRAIT_ROTATION = new Quaternionf().rotationZ((float) Math.PI);
 
     private EntityModelSet previewModels;
+    private GameProfile previewProfile;
     private PlayerSkinWidget preview;
 
     public void draw(GuiGraphicsExtractor graphics, float left, float top, float right, float bottom) {
@@ -90,14 +92,18 @@ public final class PlayerRenderer {
         final EntityModelSet models = minecraft.getEntityModels();
         if (models == EntityModelSet.EMPTY) return;
 
-        if (previewModels != models) {
-            preview = new PlayerSkinWidget(0, 0, models,
-                    minecraft.getSkinManager().createLookup(minecraft.getGameProfile(), true));
-            previewModels = models;
-        }
-
+        final PlayerSkinWidget widget = preview(minecraft, models, minecraft.getGameProfile());
         final int fittedHeight = Math.min(height, Math.round(width * 1.6f));
-        preview.setRectangle(width, fittedHeight, left, top + (height - fittedHeight) / 2);
-        preview.extractRenderState(graphics);
+        widget.setRectangle(width, fittedHeight, left, top + (height - fittedHeight) / 2);
+        widget.extractRenderState(graphics);
+    }
+
+    PlayerSkinWidget preview(Minecraft minecraft, EntityModelSet models, GameProfile profile) {
+        if (previewModels != models || !profile.equals(previewProfile)) {
+            preview = new PlayerSkinWidget(0, 0, models, minecraft.getSkinManager().createLookup(profile, true));
+            previewModels = models;
+            previewProfile = profile;
+        }
+        return preview;
     }
 }

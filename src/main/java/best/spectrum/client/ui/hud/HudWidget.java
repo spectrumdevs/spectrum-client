@@ -19,6 +19,7 @@ import best.spectrum.client.util.render.GuiCanvas;
 import best.spectrum.client.util.render.font.FontRenderer;
 import org.joml.Matrix3x2fStack;
 
+import java.awt.Rectangle;
 import java.util.List;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -35,8 +36,10 @@ public final class HudWidget {
     private final Object widthAnimation = new Object();
     private final Object heightAnimation = new Object();
     private final IntSetting scale = IntSetting.builder("scale")
+            .description("Widget size relative to the HUD scale")
             .defaultValue(100).bounds(50, 200).step(1).unit("%").build();
-    private final BooleanSetting backdrop = BooleanSetting.builder("backdrop").build();
+    private final BooleanSetting backdrop = BooleanSetting.builder("backdrop")
+            .description("Background behind the widget").build();
     private final List<Setting<?>> settings;
     private Placement placement;
     private boolean available = true;
@@ -57,7 +60,8 @@ public final class HudWidget {
         minHeight = measuredHeight = height = builder.height;
         home = placement = new Placement(builder.visible, builder.region, Flow.COLUMN, 0, 0);
         this.content = content;
-        settings = Stream.concat(Stream.<Setting<?>>of(scale, backdrop), content.settings().stream()).toList();
+        final Stream<Setting<?>> common = builder.backdrop ? Stream.of(scale, backdrop) : Stream.of(scale);
+        settings = Stream.concat(common, content.settings().stream()).toList();
     }
 
     public static Builder builder(String id, String name) {
@@ -84,6 +88,10 @@ public final class HudWidget {
         return width * displayScale;
     }
 
+    float localWidth() {
+        return width;
+    }
+
     public float height() {
         return height * displayScale;
     }
@@ -104,7 +112,7 @@ public final class HudWidget {
         return content.screenCenter() != null;
     }
 
-    boolean tiled() {
+    public boolean tiled() {
         return active() && placement.region() != Region.FREE && !isCentered();
     }
 
@@ -116,7 +124,7 @@ public final class HudWidget {
         return settings;
     }
 
-    private float scaleFactor() {
+    float scaleFactor() {
         return scale.get() / 100f;
     }
 
@@ -164,7 +172,7 @@ public final class HudWidget {
     }
 
     @SuppressWarnings("try")
-    void draw(GuiCanvas canvas, AnimationManager animations, float opacity, boolean dragging) {
+    void draw(GuiCanvas canvas, AnimationManager animations, float opacity, boolean dragging, Rectangle playerList) {
         final float reveal = animations.animate(this, active(), Motion.REVEAL);
         if (!available || reveal == 0 || dragging) {
             animations.remove(horizontal);
@@ -186,6 +194,14 @@ public final class HudWidget {
                 : region.bottom ? canvas.height() - insetY - targetHeight() : insetY;
         x = canvas.snap(animations.animate(horizontal, targetX, Motion.REVEAL));
         y = canvas.snap(animations.animate(vertical, targetY, Motion.REVEAL));
+
+        // Check the animated slot in framebuffer pixels so touching edges stay visible at fractional HUD scales.
+        if (playerList != null) {
+            final float pixels = canvas.viewport().pixelScale();
+            if (playerList.intersects(Math.round(x * pixels), Math.round(y * pixels),
+                    width() * pixels, height() * pixels)) return;
+        }
+
         canvas.opacity(opacity * reveal);
         final Matrix3x2fStack pose = canvas.graphics().pose();
         pose.pushMatrix().translate(x, y).scale(displayScale);
@@ -244,6 +260,7 @@ public final class HudWidget {
         private final String name;
         private Region region = Region.TOP_LEFT;
         private boolean visible = true;
+        private boolean backdrop = true;
         private float width;
         private float height;
 
@@ -259,6 +276,11 @@ public final class HudWidget {
 
         public Builder disabledByDefault() {
             visible = false;
+            return this;
+        }
+
+        public Builder withoutBackdrop() {
+            backdrop = false;
             return this;
         }
 

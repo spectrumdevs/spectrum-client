@@ -96,17 +96,6 @@ final class SettingsJsonCodec {
         return encoded;
     }
 
-    static Decoded<Keybind> decodeKeybind(JsonElement encoded, Keybind fallback) {
-        if (encoded == null) {
-            return new Decoded<>(fallback, false);
-        }
-        try {
-            return new Decoded<>(readKeybind(encoded), false);
-        } catch (IllegalArgumentException invalid) {
-            return new Decoded<>(fallback, true);
-        }
-    }
-
     private static Keybind readKeybind(JsonElement encoded) {
         if (encoded instanceof JsonNull) {
             return Keybind.UNBOUND;

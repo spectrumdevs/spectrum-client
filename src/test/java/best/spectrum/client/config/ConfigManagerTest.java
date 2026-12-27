@@ -14,8 +14,11 @@ import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.ModuleRegistry;
 import best.spectrum.client.module.TestModules;
 import best.spectrum.client.module.impl.client.ClientRegistry;
+import best.spectrum.client.module.impl.client.modules.HUD;
 import best.spectrum.client.module.input.Keybind;
 import best.spectrum.client.module.setting.BooleanSetting;
+import best.spectrum.client.ui.hud.HudLayout.Flow;
+import best.spectrum.client.ui.hud.HudWidget;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
 import org.junit.jupiter.api.AfterEach;
@@ -101,6 +104,7 @@ class ConfigManagerTest {
         original.option.set(false);
         final Keybind bind = new Keybind(InputConstants.getKey("key.keyboard.f"), InputConstants.MOD_CONTROL);
         modules.setKeybind(clone, bind);
+        clone.keybindModeSetting().set(Keybind.Mode.HOLD);
         modules.setEnabled(clone, true);
         config.saveActive();
 
@@ -112,8 +116,46 @@ class ConfigManagerTest {
         assertFalse(clone.isEnabled());
         assertTrue(restored.option.get());
         assertEquals(bind, restored.keybind());
+        assertEquals(Keybind.Mode.HOLD, restored.keybindModeSetting().get());
         assertFalse(original.option.get());
         assertEquals(Keybind.UNBOUND, original.keybind());
+        assertEquals(Keybind.Mode.TOGGLE, original.keybindModeSetting().get());
+    }
+
+    @Test
+    void legacyBindsDefaultToToggleAndSavingDuringAHoldKeepsItTemporary() throws IOException {
+        Files.writeString(active, """
+                {"probe": {"keybind": {"key": "key.keyboard.f", "modifiers": []}}}
+                """);
+        final Probe probe = modules.find(Probe.class).orElseThrow();
+        probe.keybindModeSetting().set(Keybind.Mode.HOLD);
+        config.restoreStartup();
+        assertEquals(Keybind.Mode.TOGGLE, probe.keybindModeSetting().get());
+        assertTrue(probe.keybind().isBound());
+
+        probe.keybindModeSetting().set(Keybind.Mode.HOLD);
+        modules.dispatchKeybind(probe.keybind());
+        config.saveActive();
+        assertTrue(probe.isEnabled());
+        assertFalse(JsonFile.read(active).getAsJsonObject("probe").get("enabled").getAsBoolean());
+        config.restoreStartup();
+        assertFalse(probe.isEnabled());
+        assertFalse(modules.isHeld(probe));
+        assertEquals(Keybind.Mode.HOLD, probe.keybindModeSetting().get());
+    }
+
+    @Test
+    void hudBindChangesSaveToTheModuleProfile() throws IOException {
+        config.restoreStartup();
+        final Module hud = modules.find("hud").orElseThrow();
+        hud.keybindModeSetting().set(Keybind.Mode.HOLD);
+        config.saveAfterSettingChange(hud, hud.keybindModeSetting());
+        assertEquals("HOLD", JsonFile.read(active).getAsJsonObject("hud").get("keybind-mode").getAsString());
+        hud.keybindSetting().set(new Keybind(InputConstants.getKey("key.keyboard.h"), 0));
+        config.saveAfterSettingChange(hud, hud.keybindSetting());
+        final JsonObject saved = JsonFile.read(active).getAsJsonObject("hud");
+        assertEquals("key.keyboard.h", saved.getAsJsonObject("keybind").get("key").getAsString());
+        assertFalse(saved.has("settings"));
     }
 
     @Test
@@ -165,27 +207,47 @@ class ConfigManagerTest {
     }
 
     @Test
-    void migratesLegacyHudAndRetainsWidgetsFromAbsentMods() throws IOException {
-        final Path clickGui = directory.resolve("clickgui.json");
-        Files.writeString(clickGui, """
-                {"hud": {"order": ["xaero"], "widgets": {"xaero": {"visible": true}}}}
+    void malformedNamedProfileLeavesActiveCloneAndFileUntouched() throws IOException {
+        config.restoreStartup();
+        final Module clone = config.cloneModule(modules.find(Probe.class).orElseThrow());
+        modules.setEnabled(clone, true);
+        config.saveActive();
+        final String before = Files.readString(active);
+        Files.writeString(directory.resolve("configs/damaged.json"), """
+                {"clones": "oops", "probe": {"enabled": 1}}
                 """);
-        Files.writeString(active, """
-                {"hud": {"settings": {"margin": 22}}, "ui": {"settings": {"size": 9.9}}}
+
+        assertThrows(IOException.class, () -> config.loadConfig("damaged"));
+        assertEquals(clone, modules.active(Probe.class).orElseThrow());
+        assertEquals(before, Files.readString(active));
+    }
+
+    @Test
+    void savesWidgetFlowAndRetainsWidgetsFromAbsentMods() throws IOException {
+        final Path file = directory.resolve("hud.json");
+        Files.writeString(file, """
+                {
+                  "settings": {"margin": 22},
+                  "order": ["xaero", "logo"],
+                  "widgets": {
+                    "xaero": {"visible": true},
+                    "logo": {"visible": true, "region": "TOP_LEFT", "flow": "ROW"}
+                  }
+                }
                 """);
 
         config.restoreStartup();
+        final HudWidget logo = modules.find(HUD.class).orElseThrow().layout().widgets().stream()
+                .filter(widget -> widget.id().equals("logo")).findFirst().orElseThrow();
+        assertEquals(Flow.ROW, logo.placement().flow());
+        logo.place(logo.placement().withFlow(Flow.COLUMN));
+        config.saveClickGuiState(config.clickGuiState());
 
-        final JsonObject hud = JsonFile.read(directory.resolve("hud.json"));
+        final JsonObject hud = JsonFile.read(file);
         assertEquals(22, hud.getAsJsonObject("settings").get("margin").getAsInt());
         assertEquals("xaero", hud.getAsJsonArray("order").get(0).getAsString());
         assertTrue(hud.getAsJsonObject("widgets").getAsJsonObject("xaero").get("visible").getAsBoolean());
-        assertFalse(JsonFile.read(clickGui).has("hud"));
-        final JsonObject profile = JsonFile.read(active);
-        assertFalse(profile.getAsJsonObject("hud").has("settings"));
-        final JsonObject font = profile.getAsJsonObject("ui").getAsJsonObject("settings");
-        assertFalse(font.has("size"));
-        assertEquals(110, font.get("font-scale").getAsInt());
+        assertEquals("COLUMN", hud.getAsJsonObject("widgets").getAsJsonObject("logo").get("flow").getAsString());
     }
 
     private String readOnlyBackup() throws IOException {

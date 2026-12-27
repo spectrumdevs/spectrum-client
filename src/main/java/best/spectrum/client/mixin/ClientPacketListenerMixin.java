@@ -14,6 +14,8 @@ import best.spectrum.client.event.IncomingVelocityEvent;
 import best.spectrum.client.event.PlayerAbilitiesUpdatedEvent;
 import best.spectrum.client.event.ServerTimeEvent;
 import best.spectrum.client.event.TeleportEvent;
+import best.spectrum.client.module.ModuleManager;
+import best.spectrum.client.module.impl.combat.modules.backtrack.Backtrack;
 import best.spectrum.client.util.rotation.RotationManager;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -22,6 +24,8 @@ import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
 import net.minecraft.world.damagesource.DamageSource;
@@ -31,6 +35,7 @@ import net.minecraft.world.entity.Relative;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
@@ -38,6 +43,21 @@ import java.util.Set;
 
 @Mixin(ClientPacketListener.class)
 abstract class ClientPacketListenerMixin {
+    // Intercept on the client thread before vanilla changes the entity or its delta codec.
+    @Inject(method = {"handleMoveEntity", "handleEntityPositionSync", "handleTeleportEntity",
+            "handleRemoveEntities", "handleRespawn", "handleMovePlayer", "handleExplosion",
+            "handleSetEntityMotion", "handleAddEntityMotion", "handleSetHealth", "handleEntityEvent",
+            "handleDamageEvent", "handleHurtAnimation"}, at = @At(value = "INVOKE", shift = At.Shift.AFTER,
+            target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread("
+                    + "Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;"
+                    + "Lnet/minecraft/network/PacketProcessor;)V"), cancellable = true, require = 13, order = 900)
+    private void spectrum$backtrack(@Coerce Packet<ClientGamePacketListener> packet, CallbackInfo callback) {
+        final Backtrack backtrack = ModuleManager.getInstance().active(Backtrack.class).orElse(null);
+        if (backtrack != null && backtrack.receive((ClientPacketListener) (Object) this, packet)) {
+            callback.cancel();
+        }
+    }
+
     @Inject(method = "handlePlayerAbilities", at = @At("TAIL"))
     private void spectrum$playerAbilitiesUpdated(CallbackInfo callback) {
         EventManager.getInstance().post(new PlayerAbilitiesUpdatedEvent(Minecraft.getInstance().player));

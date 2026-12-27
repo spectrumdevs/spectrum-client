@@ -83,7 +83,7 @@ public final class BindCapture {
             switch (candidate.release(key)) {
                 case ACCEPTED -> finish(candidate.bind());
                 case CANCELLED -> cancel();
-                case RESERVED -> ChatFormatter.error("Period opens chat. Choose another key.");
+                case RESERVED -> ChatFormatter.error(candidate.conflict() + ". Choose another key.");
                 case WAITING -> {}
             }
         }

@@ -13,7 +13,9 @@ import best.spectrum.client.module.ModuleCategory;
 import best.spectrum.client.module.input.Keybind;
 import best.spectrum.client.module.setting.SettingGroup;
 import best.spectrum.client.ui.component.ActionButton;
+import best.spectrum.client.ui.component.KeybindControl;
 import best.spectrum.client.util.render.GuiViewport;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -55,22 +57,28 @@ final class CategoryPanel extends DropdownPanel {
 
     static final class ModuleRow extends Row {
         final Module module;
+        final @Nullable KeybindControl keybind;
         private Keybind lastBind;
         private String bindLabel = "";
 
         private ModuleRow(Module module, ClickGuiState state, Consumer<Module> remove) {
             super(module.id(), module.name(), module.description(), groupsFor(module), state);
             this.module = module;
+            keybind = module.isToggleable() ? (KeybindControl) controlFor(module.keybindSetting()) : null;
             if (module.isClone()) {
                 addAction(new ActionButton("Remove Clone", "Confirm Removal", () -> remove.accept(module)));
             }
         }
 
         private static List<SettingGroup> groupsFor(Module module) {
-            if (!module.isClone()) return module.groups();
+            if (!module.isToggleable()) return module.groups();
 
             final List<SettingGroup> groups = new ArrayList<>(module.groups());
-            groups.add(SettingGroup.builder("clone").add(module.keybindSetting()).build());
+            groups.add(SettingGroup.builder("keybind")
+                    .add(module.keybindSetting()).add(module.keybindModeSetting()).build());
+            if (module.isClone()) {
+                groups.add(SettingGroup.builder("clone").build());
+            }
             return groups;
         }
 
@@ -86,9 +94,8 @@ final class CategoryPanel extends DropdownPanel {
 
         @Override
         String bindLabel() {
-            if (!module.isToggleable()) {
-                return "";
-            }
+            if (keybind == null) return "";
+            if (keybind.isCapturing()) return "[Press a key]";
             final Keybind bind = module.keybind();
             if (!bind.equals(lastBind)) {
                 lastBind = bind;
