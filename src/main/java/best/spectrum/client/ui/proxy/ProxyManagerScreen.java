@@ -7,6 +7,7 @@
 
 package best.spectrum.client.ui.proxy;
 
+import best.spectrum.client.config.ProxyManager;
 import best.spectrum.client.proxy.ProxyProbe;
 import best.spectrum.client.proxy.ProxyRoute;
 import best.spectrum.client.proxy.SavedProxy;
@@ -82,16 +83,18 @@ public final class ProxyManagerScreen extends ProxyScreen {
     void activate() {
         final SavedProxy proxy = list.selected();
         if (proxy == null || !use.active) return;
+        final ProxyManager.Selection selection = manager.select(proxy, false);
         runTask("Activating proxy...", "Could not activate this proxy.", () -> {
-            manager.activate(proxy);
+            selection.apply();
             return "Proxy enabled for new connections.";
         });
     }
 
     private void refresh() {
         final SavedProxy proxy = list.selected();
+        final ProxyManager.Selection selection = manager.select(proxy, true);
         runTask("Refreshing session...", SAVE_FAILED, () -> {
-            manager.refresh(proxy);
+            selection.apply();
             return "New session saved. Check IP to see the exit address.";
         });
     }

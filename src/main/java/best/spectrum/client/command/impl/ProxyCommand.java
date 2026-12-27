@@ -111,14 +111,11 @@ public final class ProxyCommand implements ClientCommand {
     }
 
     private static void connect(ProxyManager manager, SavedProxy proxy, boolean refresh) {
+        final ProxyManager.Selection selection = manager.select(proxy, refresh);
         ChatFormatter.info(refresh ? "Refreshing proxy session..." : "Activating proxy...");
         Thread.startVirtualThread(() -> {
             try {
-                if (refresh) {
-                    manager.refresh(proxy);
-                } else {
-                    manager.activate(proxy);
-                }
+                selection.apply();
                 ChatFormatter.success("New connections will use " + proxy.name() + ".");
             } catch (IllegalArgumentException invalid) {
                 ChatFormatter.error(invalid.getMessage());

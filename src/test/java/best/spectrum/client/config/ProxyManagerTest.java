@@ -45,12 +45,12 @@ class ProxyManagerTest {
         assertEquals(initial, new ProxyManager(file).active());
         manager.disable();
         assertNull(new ProxyManager(file).active());
-        manager.activate(initial);
+        manager.select(initial, false).apply();
         assertSame(initial, manager.active());
-        manager.refresh(initial);
+        manager.select(initial, true).apply();
         assertNotEquals(initial.sessionId(), manager.active().sessionId());
         assertEquals(manager.active(), new ProxyManager(file).active());
-        assertThrows(IllegalArgumentException.class, () -> manager.refresh(initial));
+        assertThrows(IllegalArgumentException.class, () -> manager.select(initial, true).apply());
         if (file.getFileSystem().supportedFileAttributeViews().contains("posix")) {
             assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(file));
         }
@@ -65,7 +65,7 @@ class ProxyManagerTest {
         manager.save(null, one);
         manager.save(null, two);
         assertThrows(IllegalArgumentException.class, () -> manager.save(null, one));
-        manager.activate(two);
+        manager.select(two, false).apply();
         final ChannelInboundHandlerAdapter vanilla = new ChannelInboundHandlerAdapter();
         assertNotSame(vanilla, manager.wrap(vanilla));
         assertEquals(two, new ProxyManager(file).active());
@@ -73,9 +73,31 @@ class ProxyManagerTest {
         manager.save(two, renamed);
         assertEquals(renamed, new ProxyManager(file).active());
         manager.remove(renamed);
-        assertThrows(IOException.class, () -> manager.activate(renamed));
+        assertThrows(IOException.class, () -> manager.select(renamed, false).apply());
         assertNull(new ProxyManager(file).active());
         assertSame(vanilla, manager.wrap(vanilla));
+    }
+
+    @Test
+    void reselectingTheActiveProxySupersedesAnEarlierSelection() throws IOException {
+        final Path file = root.resolve("proxies.json");
+        final ProxyManager manager = new ProxyManager(file);
+        final SavedProxy one = new SavedProxy("One", "localhost:8080", "", "", SavedProxy.Type.HTTP, null);
+        final SavedProxy two = new SavedProxy("Two", "localhost:8081", "", "", SavedProxy.Type.SOCKS5, null);
+        manager.save(null, one);
+        manager.save(null, two);
+        manager.select(one, false).apply();
+
+        final ProxyManager.Selection delayed = manager.select(two, false);
+        manager.select(one, false).apply();
+        assertThrows(IOException.class, delayed::apply);
+        assertSame(one, manager.active());
+        assertEquals(one, new ProxyManager(file).active());
+
+        final ProxyManager.Selection pending = manager.select(two, false);
+        manager.disable();
+        assertThrows(IOException.class, pending::apply);
+        assertNull(new ProxyManager(file).active());
     }
 
     @Test

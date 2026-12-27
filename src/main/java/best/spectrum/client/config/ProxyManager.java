@@ -34,6 +34,7 @@ public final class ProxyManager {
     private final Path file;
     private List<SavedProxy> proxies = List.of();
     private ProxyRoute route;
+    private long selection;
     private boolean unavailable;
 
     ProxyManager(Path file) {
@@ -145,28 +146,37 @@ public final class ProxyManager {
     }
 
     public void save(SavedProxy previous, SavedProxy proxy) throws IOException {
-        replace(previous, proxy, false);
+        replace(previous, proxy, 0);
     }
 
-    public void activate(SavedProxy proxy) throws IOException {
-        if (proxy == active()) return;
-        replace(proxy, proxy, true);
+    public synchronized Selection select(SavedProxy proxy, boolean refresh) {
+        // Record the choice before starting the worker, even when reselecting the active proxy.
+        final long request = ++selection;
+        return () -> {
+            if (refresh && (proxy == null || proxy != active())) {
+                throw new IllegalArgumentException("Select the active proxy to refresh its IP.");
+            }
+            if (!refresh && proxy == active()) return;
+            replace(proxy, refresh ? proxy.refresh() : proxy, request);
+        };
     }
 
-    public synchronized void refresh(SavedProxy proxy) throws IOException {
-        if (proxy == null || proxy != active()) {
-            throw new IllegalArgumentException("Select the active proxy to refresh its IP.");
-        }
-        replace(proxy, proxy.refresh(), true);
+    @FunctionalInterface
+    public interface Selection {
+        void apply() throws IOException;
     }
 
-    private void replace(SavedProxy previous, SavedProxy proxy, boolean activate) throws IOException {
+    private void replace(SavedProxy previous, SavedProxy proxy, long request) throws IOException {
         final List<SavedProxy> before;
         final int index;
+        final boolean activate;
         synchronized (this) {
+            if (request != 0 && request != selection) {
+                throw new IOException("Proxy selection changed.");
+            }
             before = proxies;
             index = previous == null ? before.size() : indexOf(previous);
-            activate = activate || (previous != null && previous == active());
+            activate = request != 0 || (previous != null && previous == active());
         }
         if (previous == null || !previous.name().equals(proxy.name())) {
             for (final SavedProxy other : before) {
@@ -184,7 +194,7 @@ public final class ProxyManager {
         }
 
         synchronized (this) {
-            if (before != proxies || Thread.currentThread().isInterrupted()) {
+            if (before != proxies || (request != 0 && request != selection) || Thread.currentThread().isInterrupted()) {
                 throw new IOException("Proxy selection changed.");
             }
             final List<SavedProxy> updated = new ArrayList<>(before);
@@ -198,6 +208,7 @@ public final class ProxyManager {
     }
 
     public synchronized void disable() throws IOException {
+        selection++;
         write(new ArrayList<>(proxies), null);
     }
 
