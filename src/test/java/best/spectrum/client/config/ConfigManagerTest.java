@@ -207,6 +207,22 @@ class ConfigManagerTest {
     }
 
     @Test
+    void malformedNamedProfileLeavesActiveCloneAndFileUntouched() throws IOException {
+        config.restoreStartup();
+        final Module clone = config.cloneModule(modules.find(Probe.class).orElseThrow());
+        modules.setEnabled(clone, true);
+        config.saveActive();
+        final String before = Files.readString(active);
+        Files.writeString(directory.resolve("configs/damaged.json"), """
+                {"clones": "oops", "probe": {"enabled": 1}}
+                """);
+
+        assertThrows(IOException.class, () -> config.loadConfig("damaged"));
+        assertEquals(clone, modules.active(Probe.class).orElseThrow());
+        assertEquals(before, Files.readString(active));
+    }
+
+    @Test
     void savesWidgetFlowAndRetainsWidgetsFromAbsentMods() throws IOException {
         final Path file = directory.resolve("hud.json");
         Files.writeString(file, """

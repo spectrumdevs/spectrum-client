@@ -115,7 +115,11 @@ public final class ConfigManager {
 
     public LoadResult loadConfig(String name) throws IOException {
         final JsonObject encoded = JsonFile.read(savedConfigPath(name));
-        final List<String> skipped = applyModules(profiles.decode(encoded, true));
+        final Profile profile = profiles.decode(encoded, true);
+        if (profile.malformed()) {
+            throw new IOException("Malformed module profile: " + name);
+        }
+        final List<String> skipped = applyModules(profile);
         try {
             saveActive();
             return new LoadResult(skipped, null);
