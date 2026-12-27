@@ -851,6 +851,7 @@ public final class Dropdown<T> extends SettingControl {
     }
 
     private void dragRail(float mouseY) {
+        if (maxFirstRow() == 0) return;
         float progress = (mouseY - listY() - railGrab) / (listHeight() - thumbHeight());
         scrollTo(Math.round(Math.clamp(progress, 0f, 1f) * maxFirstRow()));
     }
