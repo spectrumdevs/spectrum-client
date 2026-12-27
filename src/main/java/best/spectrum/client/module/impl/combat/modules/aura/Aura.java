@@ -34,7 +34,7 @@ public final class Aura extends Module {
     private @Nullable Entity attempting;
 
     public Aura() {
-        super("Aura", "Aim at nearby targets and attack when in reach");
+        super("Aura", "Automatically aim at and attack nearby targets");
 
         addSettings(settings.mode, settings.priority, settings.attackRange, settings.walls, settings.wallRange,
                 settings.aimRange, settings.fov);

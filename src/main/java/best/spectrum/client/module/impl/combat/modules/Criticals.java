@@ -39,7 +39,7 @@ public final class Criticals extends Module {
     }
 
     private final EnumSetting<Mode> mode = EnumSetting.builder("mode", Mode.class)
-            .description("The Criticals mode to use")
+            .description("Method for triggering critical hits")
             .defaultValue(Mode.VANILLA)
             .onChange(this::reset)
             .build();
@@ -48,7 +48,7 @@ public final class Criticals extends Module {
     private int attackMovementTick;
 
     public Criticals() {
-        super("Criticals", "Use movement packets to make charged melee attacks critical");
+        super("Criticals", "Turn charged melee attacks into critical hits");
         addSettings(mode);
     }
 

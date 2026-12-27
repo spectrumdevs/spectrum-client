@@ -50,14 +50,14 @@ import java.util.function.Predicate;
 
 public final class Clutch extends Module {
     private final BooleanSetting sneakOnly = BooleanSetting.builder("sneak-only")
-            .description("Only catch falls while holding sneak")
+            .description("Only while holding the sneak key")
             .defaultValue(false)
             .build();
     private final BooleanSetting voidOnly = BooleanSetting.builder("void-only")
-            .description("Only catch falls with no solid ground below the predicted landing")
+            .description("Only over drops with no solid ground below")
             .build();
     private final DoubleSetting minimumDrop = DoubleSetting.builder("minimum-fall-distance")
-            .description("Catch drops deeper than this many blocks")
+            .description("Minimum drop in blocks")
             .defaultValue(0D).bounds(0D, 10D).step(0.1D).precision(1).unit(" blocks")
             .visibleWhen(() -> !voidOnly.get())
             .build();
@@ -67,15 +67,15 @@ public final class Clutch extends Module {
             .defaultValue(0).bounds(0, 20).step(1).unit(" ticks")
             .build();
     private final BooleanSetting pauseConflicts = BooleanSetting.builder("disable-conflicting-modules")
-            .description("Pause competing aim during a catch and for five ticks afterward")
+            .description("Priority over other aiming modules during and shortly after a catch")
             .defaultValue(true)
             .build();
     private final BooleanSetting movementFix = BooleanSetting.builder("movement-fix")
-            .description("Keep movement relative to your camera while aiming")
+            .description("Movement relative to your camera while aiming")
             .defaultValue(true)
             .build();
     private final DoubleSetting turnSpeed = DoubleSetting.builder("turn-speed")
-            .description("Maximum silent turn per tick")
+            .description("Maximum turn in degrees per tick")
             .defaultValue(90D).bounds(1D, 180D).step(1D).precision(0).unit("°")
             .build();
 
@@ -83,7 +83,7 @@ public final class Clutch extends Module {
     private int takeoffY = Integer.MAX_VALUE;
 
     public Clutch() {
-        super("Clutch", "Catch falls by extending nearby blocks under your feet");
+        super("Clutch", "Place blocks beneath you to catch a fall");
         addSettings(sneakOnly, voidOnly, minimumDrop, swap, delay, pauseConflicts, movementFix, turnSpeed);
     }
 

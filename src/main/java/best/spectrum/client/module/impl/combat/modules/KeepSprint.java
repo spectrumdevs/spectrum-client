@@ -26,17 +26,17 @@ public final class KeepSprint extends Module {
     }
 
     private final EnumSetting<Mode> mode = EnumSetting.builder("mode", Mode.class)
-            .description("The KeepSprint mode to use")
+            .description("Method for maintaining sprint speed")
             .defaultValue(Mode.VANILLA)
             .build();
     private final IntSetting slowdown = IntSetting.builder("slowdown")
-            .description("Percentage of vanilla attack slowdown to keep")
+            .description("Percentage of normal attack slowdown to keep")
             .defaultValue(0).bounds(0, 100).step(1).unit("%")
             .visibleWhen(() -> mode.get() == Mode.VANILLA)
             .build();
 
     public KeepSprint() {
-        super("KeepSprint", "Reduce slowdown after attacking a target");
+        super("KeepSprint", "Reduce slowdown after attacks");
         addSettings(mode, slowdown);
     }
 

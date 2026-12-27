@@ -36,8 +36,10 @@ public final class HudWidget {
     private final Object widthAnimation = new Object();
     private final Object heightAnimation = new Object();
     private final IntSetting scale = IntSetting.builder("scale")
+            .description("Widget size relative to the HUD scale")
             .defaultValue(100).bounds(50, 200).step(1).unit("%").build();
-    private final BooleanSetting backdrop = BooleanSetting.builder("backdrop").build();
+    private final BooleanSetting backdrop = BooleanSetting.builder("backdrop")
+            .description("Background behind the widget").build();
     private final List<Setting<?>> settings;
     private Placement placement;
     private boolean available = true;

@@ -26,19 +26,19 @@ import org.joml.Matrix4f;
 
 public final class ImageESP extends Module {
     private final TextSetting source = TextSetting.builder("image-source")
-            .description("Direct public HTTP(S) URL or PNG, JPEG, or GIF in config/spectrum/images")
+            .description("Public image URL or PNG, JPEG or GIF file in config/spectrum/images")
             .validator(value -> value.length() <= ImageSource.MAX_SOURCE_LENGTH)
             .defaultValue("https://git.spectrum.best/spectrum-assets/spectrum.png")
             .build();
     private final BooleanSetting stretch = BooleanSetting.builder("stretch")
-            .description("Stretch to the player's bounds. Turn off to preserve the image's proportions.")
+            .description("Image stretched to fit the player's bounds")
             .defaultValue(true)
             .build();
 
     private ImageRenderer renderer;
 
     public ImageESP() {
-        super("ImageESP", "Overlays an image on other players");
+        super("ImageESP", "Display an image over other players");
         addSettings(source);
         addRenderSettings(stretch);
     }

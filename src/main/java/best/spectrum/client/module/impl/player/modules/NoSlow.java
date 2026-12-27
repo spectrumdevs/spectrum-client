@@ -28,15 +28,15 @@ public final class NoSlow extends Module {
     }
 
     private final EnumSetting<Mode> mode = EnumSetting.builder("mode", Mode.class)
-            .description("NoSlow mode")
+            .description("Method for reducing slowdown")
             .defaultValue(Mode.VANILLA)
             .build();
     private final EnumMultiSelectSetting<Action> actions = EnumMultiSelectSetting.builder("actions", Action.class)
-            .description("Remove item slowdown during these actions")
+            .description("Item actions without slowdown")
             .defaultValue(EnumSet.allOf(Action.class))
             .build();
     private final BooleanSetting sprint = BooleanSetting.builder("sprint")
-            .description("Allow sprinting during selected actions. Disable to walk instead.")
+            .description("Sprinting during selected actions")
             .defaultValue(true)
             .build();
     private int grimJumpTick;

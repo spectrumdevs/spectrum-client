@@ -26,7 +26,7 @@ import org.lwjgl.sdl.SDLMouse;
 
 public final class InvMove extends Module {
     public InvMove() {
-        super("InvMove", "Move while a GUI is open");
+        super("InvMove", "Move while menus are open");
     }
 
     public static Input movementInput(ClientInput source, Input original) {

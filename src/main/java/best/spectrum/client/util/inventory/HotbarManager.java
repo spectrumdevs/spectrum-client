@@ -46,7 +46,7 @@ public final class HotbarManager {
 
     public static EnumSetting<Mode> swapSetting(Mode defaultMode, Runnable onChange) {
         return EnumSetting.builder("swap", Mode.class)
-                .description("Normal visibly switches slots. Silent keeps your current item visible. None leaves switching to you.")
+                .description("Hotbar switching method")
                 .defaultValue(defaultMode)
                 .onChange(onChange)
                 .build();

@@ -23,11 +23,11 @@ public final class Velocity extends Module {
     }
 
     private final EnumSetting<Mode> mode = EnumSetting.builder("mode", Mode.class)
-            .description("Server mode for Velocity")
+            .description("Knockback adjustment method")
             .defaultValue(Mode.VANILLA)
             .build();
     private final BooleanSetting knockback = BooleanSetting.builder("knockback")
-            .description("Modify incoming knockback")
+            .description("Custom knockback multipliers")
             .defaultValue(true)
             .build();
     private final FloatSetting horizontal = FloatSetting.builder("H")

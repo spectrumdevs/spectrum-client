@@ -46,12 +46,12 @@ public final class ModuleListWidget implements HudWidget.Painter {
     private static final Comparator<Row> LONGEST_FIRST = SHORTEST_FIRST.reversed();
     private final EnumSetting<Order> order = EnumSetting.builder("order", Order.class)
             .displayName("Order By")
-            .description("Sort from longest to shortest or shortest to longest, including visible modes.")
+            .description("Sort order by displayed text width")
             .defaultValue(Order.LONGEST_TO_SHORTEST).build();
     private final BooleanSetting showModes = BooleanSetting.builder("show-modes")
-            .defaultValue(true).description("Show each module's mode or status after its name.").build();
+            .defaultValue(true).description("Mode or status after each module name").build();
     private final BooleanSetting hideRender = BooleanSetting.builder("hide-render-modules")
-            .defaultValue(true).description("Hide modules from the Render category.").build();
+            .defaultValue(true).description("Module list without the Render category").build();
     private final HudWidget widget = HudWidget.builder("module-list", "Module List").at(Region.TOP_RIGHT).draw(this);
     private final Row placeholder = new Row(widget.name());
     private final AnimationManager animations = new AnimationManager();

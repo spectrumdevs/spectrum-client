@@ -31,6 +31,14 @@ This guide sets the coding standards for contributions to Spectrum Client.
 - Use early returns for conditions that rule out work. Choose a loop or a stream based on which makes the operation easier to follow.
 - Comment on decisions the code can’t explain, such as why a Minecraft quirk requires a particular call order. For a known limitation, describe the limit and what would justify revisiting it.
 
+## Module and setting descriptions
+
+- Give every module and setting a description. Use sentence case and omit trailing punctuation.
+- Keep descriptions short, clear and direct. Include extra detail only when needed to understand the feature.
+- Start module descriptions with an imperative verb and explain the module's overall purpose. For example, `Fly freely` or `Prevent walking off ledges`.
+- Write setting descriptions as short phrases explaining what the setting controls. For example, `Horizontal knockback multiplier` or `Delay between placements in ticks`.
+- Avoid filler, repetition and implementation details. Use consistent Minecraft terminology and preserve proper names.
+
 ## Dependencies and logging
 
 - Before adding a library, check whether project code, the Java standard library, the platform, or an installed dependency already solves the problem. Get maintainer approval before adding a new library.

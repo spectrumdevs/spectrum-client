@@ -41,7 +41,7 @@ public final class AntiBot extends Module {
             .build();
 
     public AntiBot() {
-        super("AntiBot", "Prevent Aura and Backtrack from targeting NPCs");
+        super("AntiBot", "Ignore NPCs when selecting targets");
         addSettings(mode);
     }
 

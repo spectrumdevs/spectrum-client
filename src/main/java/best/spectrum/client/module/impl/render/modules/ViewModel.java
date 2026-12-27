@@ -16,56 +16,56 @@ import net.minecraft.world.InteractionHand;
 
 public final class ViewModel extends Module {
     private final FloatSetting positionX = FloatSetting.builder("x")
-            .description("X position offset")
+            .description("Horizontal item offset")
             .bounds(-3F, 3F)
             .precision(2)
             .build();
     private final FloatSetting positionY = FloatSetting.builder("y")
-            .description("Y position offset")
+            .description("Vertical item offset")
             .bounds(-3F, 3F)
             .precision(2)
             .build();
     private final FloatSetting positionZ = FloatSetting.builder("z")
-            .description("Z position offset")
+            .description("Item depth offset")
             .bounds(-3F, 3F)
             .precision(2)
             .build();
     private final FloatSetting scaleX = FloatSetting.builder("scale-x")
-            .description("X scale")
+            .description("Item width multiplier")
             .defaultValue(1F)
             .bounds(0.1F, 2F)
             .precision(2)
             .build();
     private final FloatSetting scaleY = FloatSetting.builder("scale-y")
-            .description("Y scale")
+            .description("Item height multiplier")
             .defaultValue(1F)
             .bounds(0.1F, 2F)
             .precision(2)
             .build();
     private final FloatSetting scaleZ = FloatSetting.builder("scale-z")
-            .description("Z scale")
+            .description("Item depth multiplier")
             .defaultValue(1F)
             .bounds(0.1F, 2F)
             .precision(2)
             .build();
     private final FloatSetting rotateX = FloatSetting.builder("rotate-x")
-            .description("X rotation")
+            .description("Rotation around the X axis in degrees")
             .bounds(-180F, 180F)
             .unit("°")
             .build();
     private final FloatSetting rotateY = FloatSetting.builder("rotate-y")
-            .description("Y rotation")
+            .description("Rotation around the Y axis in degrees")
             .bounds(-180F, 180F)
             .unit("°")
             .build();
     private final FloatSetting rotateZ = FloatSetting.builder("rotate-z")
-            .description("Z rotation")
+            .description("Rotation around the Z axis in degrees")
             .bounds(-180F, 180F)
             .unit("°")
             .build();
 
     public ViewModel() {
-        super("ViewModel", "Customize the view model of held items");
+        super("ViewModel", "Customize how held items appear in first person");
         addSettings(positionX, positionY, positionZ, scaleX, scaleY, scaleZ, rotateX, rotateY, rotateZ);
     }
 

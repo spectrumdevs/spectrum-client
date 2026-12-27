@@ -43,28 +43,28 @@ public final class AutoMLG extends Module {
     }
 
     private final EnumMultiSelectSetting<Type> types = EnumMultiSelectSetting.builder("types", Type.class)
-            .description("Try water first, then powder snow, then ladders with an existing or hotbar backing block")
+            .description("Items used to break your fall")
             .defaultValue(EnumSet.allOf(Type.class))
             .build();
     private final IntSetting minimumFallHeight = IntSetting.builder("minimum-fall-height")
-            .description("Only catch damaging falls predicted to reach this many blocks")
+            .description("Minimum fall height in blocks")
             .defaultValue(4).bounds(4, 50).step(1).unit(" blocks")
             .build();
     private final DoubleSetting range = DoubleSetting.builder("range")
-            .description("Maximum distance from your eyes to the placement point")
+            .description("Maximum placement distance in blocks")
             .defaultValue(4.6D).bounds(1D, 6D).step(0.1D).precision(1).unit(" blocks")
             .build();
     private final BooleanSetting pickup = BooleanSetting.builder("pickup")
-            .description("Collect the water or powder snow after landing")
+            .description("Automatic pickup of water or powder snow after landing")
             .defaultValue(true)
             .build();
     private final EnumSetting<Aim> rotation = EnumSetting.builder("rotation", Aim.class)
-            .description("Aim silently or only use blocks under your crosshair")
+            .description("Silent aim or placement under the crosshair")
             .defaultValue(Aim.SILENT)
             .build();
     private final EnumSetting<Mode> swap = HotbarManager.swapSetting(Mode.SILENT, this::reset);
     private final BooleanSetting swapBack = BooleanSetting.builder("swap-back")
-            .description("Restore the original slot when the catch ends")
+            .description("Original hotbar slot after a catch")
             .visibleWhen(() -> swap.get() == Mode.NORMAL)
             .defaultValue(true)
             .build();
@@ -75,7 +75,7 @@ public final class AutoMLG extends Module {
     private int placedAt;
 
     public AutoMLG() {
-        super("AutoMLG", "Catch damaging falls with water, powder snow or a ladder");
+        super("AutoMLG", "Use items to prevent fall damage");
         addSettings(types, minimumFallHeight, range, pickup, rotation, swap, swapBack);
     }
 

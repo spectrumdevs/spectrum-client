@@ -27,21 +27,27 @@ import java.util.List;
 public final class RearViewWidget implements HudWidget.Painter {
     private static final float WIDTH = 384;
     private final BooleanSetting matchWindow = BooleanSetting.builder("match-window")
-            .defaultValue(true).description("Match the Minecraft window's aspect ratio.").build();
+            .defaultValue(true).description("Same aspect ratio as the Minecraft window").build();
     private final DoubleSetting aspectRatio = DoubleSetting.builder("aspect-ratio")
+            .description("Width of the rear view relative to its height")
             .defaultValue(2D).bounds(0.5D, 5D).step(0.01D).unit(":1")
             .visibleWhen(() -> !matchWindow.get()).build();
     private final BooleanSetting mirror = BooleanSetting.builder("mirror")
-            .defaultValue(true).description("Flip the view horizontally like a rear-view mirror.").build();
+            .defaultValue(true).description("Horizontally mirrored rear view").build();
     private final BooleanSetting lockPitch = BooleanSetting.builder("lock-pitch")
-            .description("Keep the rear camera level at 0° while looking up or down.").build();
-    private final BooleanSetting border = BooleanSetting.builder("border").defaultValue(true).build();
+            .description("Level rear view while looking up or down").build();
+    private final BooleanSetting border = BooleanSetting.builder("border")
+            .description("Border around the rear view").defaultValue(true).build();
     private final IntSetting borderWidth = IntSetting.builder("border-width")
+            .description("Thickness of the widget border")
             .defaultValue(3).bounds(1, 16).step(1).visibleWhen(border::get).build();
     private final ColorSetting borderColor = ColorSetting.builder("border-color")
+            .description("Color of the widget border")
             .defaultValue(Rgba.fromArgb(0xff0a1e36)).visibleWhen(border::get).build();
-    private final BooleanSetting rounded = BooleanSetting.builder("rounded").defaultValue(true).build();
+    private final BooleanSetting rounded = BooleanSetting.builder("rounded")
+            .description("Rounded corners on the rear view").defaultValue(true).build();
     private final IntSetting radius = IntSetting.builder("radius")
+            .description("Radius of the rounded corners")
             .defaultValue(14).bounds(1, 96).step(1).visibleWhen(rounded::get).build();
     private final HudWidget widget = HudWidget.builder("rear-view", "RearView")
             .at(HudLayout.Region.TOP_CENTER).disabledByDefault().withoutBackdrop().draw(this);

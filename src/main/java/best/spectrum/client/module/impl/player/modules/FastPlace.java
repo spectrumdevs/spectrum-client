@@ -17,19 +17,19 @@ import net.minecraft.world.item.ItemStack;
 
 public final class FastPlace extends Module {
     private final IntSetting tickDelay = IntSetting.builder("tick-delay")
-            .description("Idle ticks between uses. Zero allows one use per tick.")
+            .description("Idle ticks between uses")
             .defaultValue(0).bounds(0, 20).step(1).unit(" ticks")
             .build();
     private final BooleanSetting blocksOnly = BooleanSetting.builder("blocks-only")
             .displayName("Blocks only")
-            .description("Only change use speed while holding a block in either hand")
+            .description("Only while holding a block in either hand")
             .defaultValue(true)
             .build();
 
     private long nextUseTick;
 
     public FastPlace() {
-        super("FastPlace", "Control the delay between block placements and other uses");
+        super("FastPlace", "Control the delay between item uses and block placements");
         addSettings(tickDelay, blocksOnly);
     }
 

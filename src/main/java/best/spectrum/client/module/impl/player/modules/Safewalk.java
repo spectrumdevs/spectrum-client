@@ -25,11 +25,11 @@ public final class Safewalk extends Module {
     }
 
     private final EnumSetting<Mode> mode = EnumSetting.builder("mode", Mode.class)
-            .description("Vanilla stops at ledges. Eagle also crouches at the edge.")
+            .description("Stopping or crouching at ledges")
             .defaultValue(Mode.VANILLA)
             .build();
     private final BooleanSetting checkPitch = BooleanSetting.builder("check-pitch")
-            .description("Only protect you while looking down")
+            .description("Only while looking down")
             .build();
     private final IntSetting minPitch = IntSetting.builder("min-pitch")
             .description("Minimum angle below the horizon in degrees")
@@ -38,10 +38,10 @@ public final class Safewalk extends Module {
             .visibleWhen(checkPitch::get)
             .build();
     private final BooleanSetting blocksOnly = BooleanSetting.builder("blocks-only")
-            .description("Only protect you while holding a block in either hand")
+            .description("Only while holding a block in either hand")
             .build();
     private final BooleanSetting sneakOnly = BooleanSetting.builder("sneak-only")
-            .description("Hold sneak to activate Safewalk. Only Eagle crouches at ledges.")
+            .description("Only while holding the sneak key")
             .build();
 
     public Safewalk() {

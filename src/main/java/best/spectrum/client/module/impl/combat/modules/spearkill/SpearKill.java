@@ -24,43 +24,43 @@ public final class SpearKill extends Module {
     private static final double MAX_CHARGE_SPEED = 390D;
 
     private final EnumSetting<Mode> mode = EnumSetting.builder("mode", Mode.class)
-            .description("Server mode for SpearKill")
+            .description("Spear charge method")
             .defaultValue(Mode.VANILLA)
             .build();
     private final BooleanSetting players = BooleanSetting.builder("players")
-            .description("Target players")
+            .description("Players as targets")
             .defaultValue(false)
             .build();
     private final BooleanSetting hostiles = BooleanSetting.builder("hostiles")
-            .description("Target hostile mobs, including angry endermen")
+            .description("Hostile mobs as targets")
             .defaultValue(true)
             .build();
     private final DoubleSetting range = DoubleSetting.builder("range")
-            .description("Maximum distance in blocks when locking on")
+            .description("Maximum target distance in blocks")
             .defaultValue(24D)
             .bounds(0D, 33D)
             .visibleWhen(this::hasTargets)
             .build();
     private final DoubleSetting fov = DoubleSetting.builder("FOV")
-            .description("Maximum angle in degrees from where you are looking when locking on")
+            .description("Maximum angle from the crosshair in degrees")
             .defaultValue(15D)
             .bounds(0D, 180D)
             .visibleWhen(this::hasTargets)
             .build();
     private final DoubleSetting speed = DoubleSetting.builder("charge-speed")
-            .description("Maximum charge movement in blocks per second")
+            .description("Maximum charge speed in blocks per second")
             .defaultValue(MAX_CHARGE_SPEED)
             .bounds(0D, MAX_CHARGE_SPEED)
             .visibleWhen(this::hasTargets)
             .build();
     private final BooleanSetting returnToStart = BooleanSetting.builder("return-to-start")
-            .description("Return to your starting position after a hit")
+            .description("Return to the starting position after a hit")
             .defaultValue(true)
             .build();
     private final SpearKillVanilla vanilla;
 
     public SpearKill() {
-        super("SpearKill", "Automatically charges at players with a spear");
+        super("SpearKill", "Automatically charge at targets with a spear");
 
         final SpearKillVanilla.Options options = new SpearKillVanilla.Options(
                 this::isEnabled, players, hostiles, range, fov, speed, returnToStart);

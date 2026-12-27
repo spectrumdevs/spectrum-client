@@ -47,11 +47,11 @@ public abstract class Module {
     private ModuleCategory category;
     private final KeybindSetting keybind = KeybindSetting.builder("bind")
             .displayName("Key")
-            .description("Bind a key, middle mouse button or side button")
+            .description("Key or mouse button bound to the module")
             .build();
     private final EnumSetting<Keybind.Mode> keybindMode = EnumSetting.builder("keybind-mode", Keybind.Mode.class)
             .displayName("Mode")
-            .description("Toggle on each press or hold to enable until release")
+            .description("Toggle on press or hold to stay active")
             .defaultValue(Keybind.Mode.TOGGLE)
             .build();
     private boolean enabled;

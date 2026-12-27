@@ -58,35 +58,40 @@ public final class Backtrack extends Module {
     private static final int CORRECTION_COOLDOWN = 20;
 
     private final IntSetting delay = IntSetting.builder("delay")
-            .description("Maximum time to hold the target's movement")
+            .description("Maximum delay for movement updates in milliseconds")
             .defaultValue(150).bounds(0, 1000).unit("ms").onChange(() -> release(0)).build();
     private final FloatSetting minDistance = FloatSetting.builder("min-distance")
+            .description("Minimum target distance in blocks")
             .defaultValue(1F).bounds(0F, 8F).build();
     private final FloatSetting maxDistance = FloatSetting.builder("max-distance")
+            .description("Maximum target distance in blocks")
             .defaultValue(4F).bounds(1F, 8F).build();
     private final EnumSetting<TargetMode> targetMode = EnumSetting.builder("target-mode", TargetMode.class)
-            .description("Track the last attacked player or the nearest player in range")
+            .description("Last attacked player or nearest player in range")
             .defaultValue(TargetMode.ATTACK).onChange(() -> forgetTarget(0)).build();
     private final IntSetting cooldown = IntSetting.builder("cooldown")
-            .description("Ticks to wait before holding movement again").defaultValue(5).bounds(0, 40).build();
+            .description("Delay in ticks before tracking resumes").defaultValue(5).bounds(0, 40).build();
     private final BooleanSetting weaponsOnly = BooleanSetting.builder("weapons-only")
-            .description("Require a sword or axe").defaultValue(true).build();
+            .description("Only while holding a sword or axe").defaultValue(true).build();
     private final BooleanSetting mouseDown = BooleanSetting.builder("mouse-down")
-            .description("Require the attack key to be held").build();
+            .description("Only while holding the attack key").build();
     private final BooleanSetting disableOnHit = BooleanSetting.builder("disable-on-hit")
-            .description("Release held movement when you take damage").defaultValue(true).build();
+            .description("Immediate release of delayed movement when you take damage").defaultValue(true).build();
     private final BooleanSetting teams = BooleanSetting.builder("teams")
-            .description("Ignore teammates").defaultValue(true).build();
+            .description("Only players outside your team").defaultValue(true).build();
     private final BooleanSetting walls = BooleanSetting.builder("walls")
-            .description("Hold a visible target moving behind cover until the first movement is due").build();
+            .description("Brief tracking behind cover").build();
 
     private final BooleanSetting showPosition = BooleanSetting.builder("show-position")
-            .description("Show the target's latest position as a ghost").defaultValue(true).build();
+            .description("Ghost at the target's latest position").defaultValue(true).build();
     private final BooleanSetting filled = BooleanSetting.builder("filled")
+            .description("Color inside the ghost outline")
             .defaultValue(true).visibleWhen(showPosition::get).build();
     private final ColorSetting fillColor = ColorSetting.builder("fill-color")
+            .description("Ghost fill color")
             .defaultValue(Rgba.fromArgb(0x3fff3c3c)).visibleWhen(() -> showPosition.get() && filled.get()).build();
     private final ColorSetting outlineColor = ColorSetting.builder("outline-color")
+            .description("Ghost outline color")
             .defaultValue(Rgba.fromArgb(0xb4ff3c3c)).visibleWhen(showPosition::get).build();
 
     private @Nullable Player target;
@@ -97,7 +102,7 @@ public final class Backtrack extends Module {
     private @Nullable Packet<?> replaying;
 
     public Backtrack() {
-        super("Backtrack", "Delay one opponent's movement while they move away from you");
+        super("Backtrack", "Delay updates to an opponent's position");
         addSettings(delay, minDistance, maxDistance, targetMode, cooldown, weaponsOnly, mouseDown,
                 disableOnHit, teams, walls);
         addRenderSettings(showPosition, filled, fillColor, outlineColor);

@@ -27,7 +27,7 @@ public final class ViewBobbing extends Module {
     }
 
     private final EnumSetting<When> when = EnumSetting.builder("when", When.class)
-            .description("When to apply view bobbing")
+            .description("Bobbing during flight or all movement")
             .defaultValue(When.FLIGHT)
             .build();
     private final FloatSetting strength = FloatSetting.builder("strength")
@@ -37,7 +37,7 @@ public final class ViewBobbing extends Module {
             .precision(2)
             .build();
     private final BooleanSetting worldBobbing = BooleanSetting.builder("world-bobbing")
-            .description("Apply bobbing to the world as well as the hands")
+            .description("Bobbing of the world as well as your hands")
             .defaultValue(true)
             .build();
 

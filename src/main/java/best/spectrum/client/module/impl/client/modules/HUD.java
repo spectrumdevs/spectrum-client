@@ -75,21 +75,21 @@ public final class HUD extends Module {
 
     private final DoubleSetting scale = DoubleSetting.builder("scale")
             .defaultValue(100D).bounds(50D, 200D).step(1D).unit("%")
-            .description("Resize all HUD widgets in game and in the editor.")
+            .description("Size of all HUD widgets")
             .build();
     private final IntSetting margin = IntSetting.builder("margin")
             .defaultValue(16).bounds(0, 64).step(1)
-            .description("Space between tiled widgets and the edges of the screen.")
+            .description("Space between tiled widgets and screen edges")
             .build();
     private final IntSetting padding = IntSetting.builder("padding")
             .defaultValue(5).bounds(0, 64).step(1)
-            .description("Space between tiled widgets, including wrapped rows and columns.")
+            .description("Space between tiled widgets")
             .build();
     private final BooleanSetting aboveHotbar = BooleanSetting.builder("above-hotbar")
-            .defaultValue(true).description("Place bottom-center widgets above the hotbar and status bars.").build();
+            .defaultValue(true).description("Bottom-center widgets above the hotbar and status bars").build();
     private final EnumMultiSelectSetting<HideIn> hideIn = EnumMultiSelectSetting.builder("hide-in", HideIn.class)
             .defaultValue(Set.of(HideIn.F1, HideIn.F3, HideIn.PAUSE_MENU, HideIn.OPTIONS, HideIn.LOADING, HideIn.OVERLAYS, HideIn.OTHER_SCREENS))
-            .description("Hide the HUD when any selected screen or condition is active.")
+            .description("Screens and conditions that hide the HUD")
             .build();
     private final ServerTickRate tickRate = new ServerTickRate();
     private final PlayerRenderer player = new PlayerRenderer();
@@ -98,7 +98,7 @@ public final class HUD extends Module {
     private Rectangle playerList;
 
     public HUD() {
-        super("HUD", "Show the Spectrum HUD in game. Arrange widgets in HUD Editor.", true);
+        super("HUD", "Show HUD widgets in game", true);
         final List<HudWidget> widgets = new ArrayList<>();
         widgets.add(HudWidget.builder("logo", "Logo").size(66, 66).draw(new LogoWidget()));
         HudIntegrations.register(widgets);

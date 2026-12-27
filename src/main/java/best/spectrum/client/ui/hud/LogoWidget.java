@@ -17,8 +17,10 @@ import java.util.List;
 
 public final class LogoWidget implements HudWidget.Painter {
     private final SvgRenderer logo = SvgRenderer.load("/assets/spectrum/logo.svg");
-    private final BooleanSetting spin = BooleanSetting.builder("spin").build();
+    private final BooleanSetting spin = BooleanSetting.builder("spin")
+            .description("Continuous rotation of the logo").build();
     private final IntSetting speed = IntSetting.builder("spin-speed")
+            .description("Logo rotation speed in revolutions per minute")
             .defaultValue(30).bounds(1, 120).step(1).unit(" RPM").visibleWhen(spin::get).build();
     private long lastFrame;
     private double turns;

@@ -43,7 +43,7 @@ public final class Animations extends Module {
             .description("Sword blocking and block-hit animation")
             .build();
     private final BooleanSetting auraOnly = BooleanSetting.builder("aura-only")
-            .description("Only change sword animations while Aura has a target")
+            .description("Only while Aura has a target")
             .build();
 
     public Animations() {

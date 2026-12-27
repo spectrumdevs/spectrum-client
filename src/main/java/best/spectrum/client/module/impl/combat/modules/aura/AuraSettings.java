@@ -28,66 +28,73 @@ final class AuraSettings {
     enum AutoBlock { NONE, FAKE }
 
     final EnumSetting<Mode> mode = EnumSetting.builder("mode", Mode.class)
-            .description("Choose the best target each tick or switch after each hit")
+            .description("Target selection and switching")
             .defaultValue(Mode.SINGLE).build();
     final EnumSetting<Priority> priority = EnumSetting.builder("priority", Priority.class)
-            .description("Hurttime falls back to distance with 1.9 Hit Delay")
+            .description("Order of preference for targets")
             .defaultValue(Priority.DISTANCE).visibleWhen(() -> mode.get() == Mode.SINGLE).build();
     final DoubleSetting attackRange = DoubleSetting.builder("attack-range")
-            .description("Maximum clear hit distance, limited by weapon reach")
+            .description("Maximum hit distance in blocks")
             .defaultValue(3D).bounds(0D, 6D).onChange(this::constrainRanges).build();
     final BooleanSetting walls = BooleanSetting.builder("walls")
-            .description("Allow attacks through blocks").defaultValue(false).build();
+            .description("Attacks through blocks").defaultValue(false).build();
     final DoubleSetting wallRange = DoubleSetting.builder("wall-range")
-            .description("Maximum hit distance through blocks, limited by weapon reach")
+            .description("Maximum hit distance through blocks")
             .defaultValue(3D).bounds(0D, 6D).visibleWhen(walls::get).build();
     final DoubleSetting aimRange = DoubleSetting.builder("aim-range")
-            .description("Start aiming at this distance or closer")
+            .description("Maximum aiming distance in blocks")
             .defaultValue(4D).bounds(0D, 6D).onChange(this::constrainRanges).build();
     final DoubleSetting fov = DoubleSetting.builder("FOV")
-            .description("Full angle around the crosshair in which to look for targets")
+            .description("Targeting angle around the crosshair in degrees")
             .defaultValue(360D).bounds(0D, 360D).unit("°").build();
 
     final BooleanSetting hitDelay = BooleanSetting.builder("hit-delay").displayName("1.9 Hit Delay")
-            .description("Wait for a fully charged attack").defaultValue(true).build();
+            .description("Fully charged attacks only").defaultValue(true).build();
     final RangeSetting cps = RangeSetting.builder("CPS")
             .description("Attacks per second").defaultValue(new NumericRange(8, 12))
             .bounds(1, 20).step(1).precision(0).visibleWhen(() -> !hitDelay.get()).build();
     final BooleanSetting requireWeapon = BooleanSetting.builder("require-weapon")
-            .description("Only target while holding a selected weapon").build();
+            .description("Targeting only while holding a selected weapon").build();
     final EnumMultiSelectSetting<Weapon> weapons = EnumMultiSelectSetting.builder("weapons", Weapon.class)
+            .description("Weapons allowed for attacks")
             .defaultValue(EnumSet.allOf(Weapon.class)).visibleWhen(requireWeapon::get).build();
     final BooleanSetting preventBlockInteractions = BooleanSetting.builder("prevent-block-interactions")
-            .description("Stop mining, placing and activating blocks while aiming")
+            .description("No mining, placing or using blocks while aiming")
             .defaultValue(true).build();
     final BooleanSetting disableOnWorldChange = BooleanSetting.builder("disable-on-world-change")
+            .description("Aura off after a world change")
             .defaultValue(true).build();
     final BooleanSetting disableInContainers = BooleanSetting.builder("disable-in-containers")
-            .description("Pause Aura in inventory and container screens").defaultValue(true).build();
+            .description("No targeting while the inventory or a container is open").defaultValue(true).build();
 
     final EnumMultiSelectSetting<Target> targets = EnumMultiSelectSetting.builder("targets", Target.class)
+            .description("Types of entities to attack")
             .defaultValue(Set.of(Target.PLAYERS, Target.HOSTILES)).build();
     final EnumSetting<Teams> teams = EnumSetting.builder("teams", Teams.class)
-            .description("Ignore teammates").defaultValue(Teams.SCOREBOARD).build();
-    final BooleanSetting targetInvisible = BooleanSetting.builder("target-invisible").build();
+            .description("Teammate detection method").defaultValue(Teams.SCOREBOARD).build();
+    final BooleanSetting targetInvisible = BooleanSetting.builder("target-invisible")
+            .description("Invisible entities as targets").build();
     final BooleanSetting skipShields = BooleanSetting.builder("skip-shields")
-            .description("Ignore players actively using a shield").build();
+            .description("No attacks on players using shields").build();
 
     final EnumSetting<RotationMode> rotationMode = EnumSetting.builder("rotation-mode", RotationMode.class)
+            .description("Silent aim or camera movement")
             .defaultValue(RotationMode.SILENT).build();
     final EnumSetting<AimPoint> aimPoint = EnumSetting.builder("aim-point", AimPoint.class)
+            .description("Preferred point on the target")
             .defaultValue(AimPoint.NEAREST).build();
     final BooleanSetting movementFix = BooleanSetting.builder("movement-fix")
-            .description("Keep movement relative to the visible camera")
+            .description("Movement relative to your camera while aiming")
             .defaultValue(true).visibleWhen(() -> rotationMode.get() == RotationMode.SILENT).build();
     final BooleanSetting lockMouse = BooleanSetting.builder("lock-mouse")
-            .description("Ignore mouse look while aiming")
+            .description("Camera locked against mouse movement while aiming")
             .defaultValue(true).visibleWhen(() -> rotationMode.get() == RotationMode.CAMERA).build();
 
     final EnumSetting<AutoBlock> autoBlock = EnumSetting.builder("autoBlock-mode", AutoBlock.class)
-            .displayName("Mode").description("Fake requests a cosmetic sword pose from Animations")
+            .displayName("Mode").description("Automatic blocking method")
             .defaultValue(AutoBlock.NONE).build();
     final DoubleSetting autoBlockRange = DoubleSetting.builder("autoBlock-range")
+            .description("Maximum target distance in blocks for automatic blocking")
             .defaultValue(4D).bounds(0D, 6D).visibleWhen(() -> autoBlock.get() != AutoBlock.NONE).build();
 
     double wallReach() {

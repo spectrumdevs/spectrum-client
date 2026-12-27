@@ -41,7 +41,7 @@ public final class AutoTool extends Module {
     private final EnumSetting<Mode> swap = HotbarManager.swapSetting(Mode.SILENT,
             () -> toolSlot = Inventory.NOT_FOUND_INDEX);
     private final IntSetting tickDelay = IntSetting.builder("tick-delay")
-            .description("Ticks to wait after switching tools before mining")
+            .description("Ticks between switching tools and mining")
             .defaultValue(0).bounds(0, 20).step(1).unit(" ticks")
             .visibleWhen(() -> swap.get() != Mode.NONE)
             .build();
@@ -50,7 +50,7 @@ public final class AutoTool extends Module {
     private int readyTick;
 
     public AutoTool() {
-        super("AutoTool", "Select the best hotbar tool for the block you mine");
+        super("AutoTool", "Select the best tool for the block you mine");
         addSettings(swap, tickDelay);
     }
 

@@ -15,19 +15,19 @@ import best.spectrum.client.module.setting.SettingGroup;
 public final class ClickGUI extends Module {
     private final DoubleSetting scale = DoubleSetting.builder("scale")
             .defaultValue(100D).bounds(70D, 140D).step(1D).unit("%")
-            .description("Resize the category board.")
+            .description("Size of the category board")
             .build();
     private final BooleanSetting animations = BooleanSetting.builder("animations")
             .defaultValue(true)
-            .description("Animate changes to rows and inline settings.")
+            .description("Animations for rows and inline settings")
             .build();
     private final BooleanSetting openAnywhere = BooleanSetting.builder("open-anywhere")
             .defaultValue(true)
-            .description("Allow the ClickGUI to open over other Minecraft screens.")
+            .description("Access to ClickGUI over other Minecraft screens")
             .build();
 
     public ClickGUI() {
-        super("ClickGUI", "Switch panels with Shift+Tab or Ctrl+Tab. Move focus forward with Tab or back with Ctrl+Shift+Tab.",
+        super("ClickGUI", "Configure modules and their settings",
                 Capability.SETTINGS_ONLY);
         addGroup(SettingGroup.builder("appearance").add(scale).add(animations).build());
         addGroup(SettingGroup.builder("behavior").add(openAnywhere).build());
