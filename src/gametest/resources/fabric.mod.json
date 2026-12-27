@@ -10,7 +10,8 @@
             "best.spectrum.client.module.impl.player.modules.automlg.SlabLandingTest",
             "best.spectrum.client.module.impl.combat.modules.backtrack.BacktrackTeamTest",
             "best.spectrum.client.module.impl.client.modules.HudHotbarTest",
-            "best.spectrum.client.util.render.PlayerPreviewTest"
+            "best.spectrum.client.util.render.PlayerPreviewTest",
+            "best.spectrum.client.compat.HudIntegrationTest"
         ]
     }
 }

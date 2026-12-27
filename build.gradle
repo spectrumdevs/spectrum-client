@@ -28,11 +28,21 @@ configurations {
         canBeConsumed = false
         transitive = false
     }
-    developmentMods {
-        extendsFrom devAuthMod
+    hudMods {
         canBeConsumed = false
         transitive = false
     }
+    hudTestMods {
+        extendsFrom hudMods
+        canBeConsumed = false
+        transitive = false
+    }
+    developmentMods {
+        extendsFrom devAuthMod, hudMods
+        canBeConsumed = false
+        transitive = false
+    }
+    compileOnly.extendsFrom hudTestMods
 }
 
 fabricApi.configureTests {
@@ -53,15 +63,12 @@ dependencies {
     include implementation("io.netty:netty-codec-socks:4.2.19.Final") { transitive = false }
     devAuthMod "me.djtheredstoner:DevAuth-fabric:${devauth_version}"
     developmentMods "com.viaversion:viafabricplus:${viafabricplus_version}"
-    developmentMods "maven.modrinth:minihud:${minihud_version}"
-    developmentMods "maven.modrinth:malilib:${malilib_version}"
-    developmentMods "maven.modrinth:xaeros-minimap:${xaeros_minimap_version}"
+    hudMods "maven.modrinth:minihud:${minihud_version}"
+    hudMods "maven.modrinth:malilib:${malilib_version}"
+    hudMods "maven.modrinth:xaeros-minimap:${xaeros_minimap_version}"
+    hudTestMods "maven.modrinth:sodium:${sodium_version}"
     developmentMods "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
     compileOnly "com.viaversion:viafabricplus-api:${viafabricplus_version}"
-    compileOnly "maven.modrinth:minihud:${minihud_version}"
-    compileOnly "maven.modrinth:malilib:${malilib_version}"
-    compileOnly "maven.modrinth:sodium:${sodium_version}"
-    compileOnly files(xaero)
     compileOnly files(provider {
         zipTree(xaero.singleFile).matching { include 'META-INF/jars/xaerolib-*.jar' }.singleFile
     })
@@ -81,6 +88,11 @@ loom {
         }
         clientGameTest {
             mods.setFrom([])
+            if (providers.gradleProperty('testHudMods').isPresent()) {
+                mods.from(configurations.hudTestMods)
+                systemProperties.put('spectrum.testHudMods', 'true')
+                programArguments.addAll('--filter', 'HudIntegrationTest')
+            }
             generateRunConfig.set(false)
             programArguments.addAll('--graphicsBackend', 'OPENGL')
         }

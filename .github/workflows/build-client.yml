@@ -7,6 +7,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
     permissions:
       contents: read
     steps:
@@ -24,8 +26,19 @@ jobs:
       - name: Build the client
         run: ./gradlew --no-daemon clean build
 
+      - name: Check software OpenGL under Xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libglx-mesa0 mesa-utils
+          xvfb-run -a glxinfo -B | grep '^OpenGL renderer string:'
+
       - name: Run client game tests
+        timeout-minutes: 5
         run: ./gradlew --no-daemon runClientGameTest
+
+      - name: Test MiniHUD, Xaero's Minimap and Sodium
+        timeout-minutes: 5
+        run: ./gradlew --no-daemon runClientGameTest -PtestHudMods
 
       - name: Number the dev JAR
         run: |
