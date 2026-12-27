@@ -10,12 +10,17 @@ package best.spectrum.client.mixin;
 import best.spectrum.client.event.EventManager;
 import best.spectrum.client.event.JumpEvent;
 import best.spectrum.client.event.PlayerTravelEvent;
+import best.spectrum.client.module.ModuleManager;
+import best.spectrum.client.module.impl.movement.modules.MountFly;
 import best.spectrum.client.util.rotation.RotationManager;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -60,5 +65,16 @@ abstract class LivingEntityMixin {
             if (event.isCancelled()) return;
         }
         original.call(entity, input);
+    }
+
+    @WrapWithCondition(method = "travelRidden", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/LivingEntity;travel(Lnet/minecraft/world/phys/Vec3;)V"))
+    private boolean spectrum$mountTravel(LivingEntity mount, Vec3 input, @Local(argsOnly = true) Player rider) {
+        if (!(rider instanceof LocalPlayer player)) return true;
+        final MountFly mountFly = ModuleManager.getInstance().active(MountFly.class).orElse(null);
+        if (mountFly == null) return true;
+
+        mountFly.travel(mount, player);
+        return false;
     }
 }
