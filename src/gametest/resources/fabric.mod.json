@@ -5,7 +5,8 @@
     "environment": "client",
     "entrypoints": {
         "fabric-client-gametest": [
-            "best.spectrum.client.module.impl.combat.modules.aura.AuraReachTest"
+            "best.spectrum.client.module.impl.combat.modules.aura.AuraReachTest",
+            "best.spectrum.client.module.impl.player.modules.SafewalkFlightTest"
         ]
     }
 }

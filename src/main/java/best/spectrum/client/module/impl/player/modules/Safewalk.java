@@ -9,6 +9,7 @@ package best.spectrum.client.module.impl.player.modules;
 
 import best.spectrum.client.module.Module;
 import best.spectrum.client.module.ModuleManager;
+import best.spectrum.client.module.impl.movement.modules.Flight;
 import best.spectrum.client.module.setting.BooleanSetting;
 import best.spectrum.client.module.setting.EnumSetting;
 import best.spectrum.client.module.setting.IntSetting;
@@ -58,12 +59,14 @@ public final class Safewalk extends Module {
     }
 
     public static Input movementInput(ClientInput source, Input input) {
-        final Safewalk safewalk = ModuleManager.getInstance().active(Safewalk.class).orElse(null);
+        final ModuleManager modules = ModuleManager.getInstance();
+        final Safewalk safewalk = modules.active(Safewalk.class).orElse(null);
         if (safewalk == null || !safewalk.sneakOnly.get()) return input;
 
         final LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null || player.input != source || player.isPassenger() || player.getAbilities().flying
-                || player.isSwimming() || !safewalk.shouldProtect(player)) return input;
+        if (player == null || player.input != source || player.isPassenger() || player.isSwimming()
+                || player.getAbilities().flying || modules.active(Flight.class).isPresent()
+                || !safewalk.shouldProtect(player)) return input;
         return withShift(input, false);
     }
 
