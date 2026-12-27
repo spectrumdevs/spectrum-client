@@ -30,6 +30,7 @@ import net.minecraft.server.network.EventLoopGroupHolder;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -41,9 +42,20 @@ public final class ProxyProbe {
     private ProxyProbe() {
     }
 
+    static List<SavedProxy.Type> candidates(SavedProxy proxy) {
+        final List<SavedProxy.Type> types = new ArrayList<>();
+        types.add(SavedProxy.Type.SOCKS5);
+        if (!proxy.username().contains(":")) {
+            types.add(SavedProxy.Type.HTTP);
+        }
+        if (proxy.password().isEmpty()) {
+            types.add(SavedProxy.Type.SOCKS4);
+        }
+        return types;
+    }
+
     public static ProxyRoute detect(SavedProxy proxy) throws IOException {
-        for (final SavedProxy.Type type : List.of(SavedProxy.Type.SOCKS5, SavedProxy.Type.HTTP, SavedProxy.Type.SOCKS4)) {
-            if (type == SavedProxy.Type.SOCKS4 && !proxy.password().isEmpty()) continue;
+        for (final SavedProxy.Type type : candidates(proxy)) {
             final ProxyRoute route = new ProxyRoute(proxy.withType(type));
             try {
                 connect(route).close();
