@@ -80,14 +80,14 @@ public final class ProxyCommand implements ClientCommand {
                     ChatFormatter.success("Proxy saved.");
                 }
                 case "remove" -> {
-                    manager.remove(find(saved, argument));
+                    manager.remove(manager.find(argument));
                     ChatFormatter.success("Proxy removed.");
                 }
                 case "disable" -> {
                     manager.disable();
                     ChatFormatter.success("Proxy disabled for new connections.");
                 }
-                case "use" -> connect(manager, find(saved, argument), false);
+                case "use" -> connect(manager, manager.find(argument), false);
                 case "refresh" -> {
                     if (active == null || !active.sticky()) {
                         ChatFormatter.error("Choose a sticky proxy before refreshing its IP.");
@@ -108,20 +108,6 @@ public final class ProxyCommand implements ClientCommand {
     private static String describe(SavedProxy proxy) {
         return proxy.name() + " @ " + proxy.address() + " [" + proxy.lastKnownType()
                 + (proxy.sticky() ? ", sticky" : "") + "]";
-    }
-
-    private static SavedProxy find(List<SavedProxy> saved, String lookup) {
-        for (final SavedProxy proxy : saved) {
-            if (proxy.name().equalsIgnoreCase(lookup)) return proxy;
-        }
-        final List<SavedProxy> matches = saved.stream().filter(proxy -> proxy.address().equalsIgnoreCase(lookup)).toList();
-        if (matches.isEmpty()) {
-            throw new IllegalArgumentException("Unknown proxy.");
-        }
-        if (matches.size() > 1) {
-            throw new IllegalArgumentException("Several proxies share that address. Use the proxy name.");
-        }
-        return matches.getFirst();
     }
 
     private static void connect(ProxyManager manager, SavedProxy proxy, boolean refresh) {

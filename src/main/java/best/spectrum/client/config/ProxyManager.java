@@ -16,6 +16,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import io.netty.channel.ChannelHandler;
 import net.fabricmc.loader.api.FabricLoader;
+import org.apache.commons.lang3.StringUtils;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -105,6 +106,28 @@ public final class ProxyManager {
         return proxies;
     }
 
+    public synchronized SavedProxy find(String lookup) {
+        final List<SavedProxy> names = proxies.stream().filter(proxy -> sameName(proxy.name(), lookup)).toList();
+        if (names.size() > 1) {
+            throw new IllegalArgumentException("Several proxy names match. Rename one in the proxy manager.");
+        }
+        if (!names.isEmpty()) return names.getFirst();
+
+        final List<SavedProxy> matches = proxies.stream().filter(proxy -> proxy.address().equalsIgnoreCase(lookup)).toList();
+        if (matches.isEmpty()) {
+            throw new IllegalArgumentException("Unknown proxy.");
+        }
+        if (matches.size() > 1) {
+            throw new IllegalArgumentException("Several proxies share that address. Use the proxy name.");
+        }
+        return matches.getFirst();
+    }
+
+    private static boolean sameName(String first, String second) {
+        // Chat collapses whitespace, but existing profiles and their active selection retain the original spelling.
+        return StringUtils.normalizeSpace(first).equalsIgnoreCase(StringUtils.normalizeSpace(second));
+    }
+
     public synchronized SavedProxy active() {
         return route == null ? null : route.proxy();
     }
@@ -145,9 +168,11 @@ public final class ProxyManager {
             index = previous == null ? before.size() : indexOf(previous);
             activate = activate || (previous != null && previous == active());
         }
-        for (final SavedProxy other : before) {
-            if (other != previous && other.name().equalsIgnoreCase(proxy.name())) {
-                throw new IllegalArgumentException("Choose a different proxy name.");
+        if (previous == null || !previous.name().equals(proxy.name())) {
+            for (final SavedProxy other : before) {
+                if (other != previous && sameName(other.name(), proxy.name())) {
+                    throw new IllegalArgumentException("Choose a different proxy name.");
+                }
             }
         }
 
