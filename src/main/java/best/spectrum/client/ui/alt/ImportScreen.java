@@ -30,12 +30,13 @@ final class ImportScreen extends AccountScreen {
     }
 
     private void finish(AltManager.ImportResult result) {
-        if (result.added() == 0) {
+        if (result.added() == 0 && result.updated() == 0) {
             failed(result.skipped() == 0 ? "No accounts found in the imports folder."
                     : "No accounts imported. Skipped " + result.skipped() + ".");
             return;
         }
-        parent.show("Imported " + result.added() + (result.pending() == 0 ? "" : " · Unverified " + result.pending())
+        parent.show("Added " + result.added() + (result.updated() == 0 ? "" : " · Updated " + result.updated())
+                + (result.pending() == 0 ? "" : " · Unverified " + result.pending())
                 + (result.skipped() == 0 ? "" : " · Skipped " + result.skipped()), GREEN);
     }
 

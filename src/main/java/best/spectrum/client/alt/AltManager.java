@@ -11,6 +11,8 @@ import best.spectrum.client.config.AltAccounts;
 
 import java.io.IOException;
 import java.net.URI;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.function.Consumer;
 
 public final class AltManager {
@@ -62,7 +64,8 @@ public final class AltManager {
     public ImportResult importAccounts() throws IOException, InterruptedException {
         final AltImporter.Result result = AltImporter.scan(accounts.imports());
         int added = 0;
-        int pending = 0;
+        int updated = 0;
+        final Set<String> pending = new HashSet<>();
         int skipped = result.skipped();
         for (final Credentials login : result.entries()) {
             checkCancelled();
@@ -76,12 +79,18 @@ public final class AltManager {
                 }
             } else {
                 account = SavedAlt.pending(login);
-                pending++;
             }
-            accounts.save(null, account);
-            added++;
+            final SavedAlt saved = accounts.save(null, account);
+            if (saved.id().equals(account.id())) {
+                added++;
+            } else {
+                updated++;
+            }
+            if (saved.isPending()) {
+                pending.add(saved.id());
+            }
         }
-        return new ImportResult(added, pending, skipped);
+        return new ImportResult(added, updated, pending.size(), skipped);
     }
 
     private static void checkCancelled() throws InterruptedException {
@@ -90,6 +99,6 @@ public final class AltManager {
         }
     }
 
-    public record ImportResult(int added, int pending, int skipped) {
+    public record ImportResult(int added, int updated, int pending, int skipped) {
     }
 }

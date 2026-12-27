@@ -177,8 +177,11 @@ public final class AltAccounts {
             account = previous.updatedFrom(account);
         }
         for (final SavedAlt saved : updated) {
+            // Pending names are only hints. Only merge a repeated import of the same login.
             final boolean duplicate = account.isPending()
-                    ? saved.isPending() && saved.username().equalsIgnoreCase(account.username())
+                    ? saved.isPending() && account.credentials().canRefresh()
+                    && saved.credentials().clientId().equals(account.credentials().clientId())
+                    && saved.credentials().refreshToken().equals(account.credentials().refreshToken())
                     : saved.uuid().equals(account.uuid());
             if (duplicate) {
                 updated.remove(saved);

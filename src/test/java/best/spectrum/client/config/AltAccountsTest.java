@@ -7,8 +7,10 @@
 
 package best.spectrum.client.config;
 
+import best.spectrum.client.alt.AltManager;
 import best.spectrum.client.alt.Credentials;
 import best.spectrum.client.alt.HypixelBan;
+import best.spectrum.client.alt.MinecraftAuth;
 import best.spectrum.client.alt.SavedAlt;
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
@@ -137,6 +139,27 @@ class AltAccountsTest {
             assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(file));
             assertEquals(PosixFilePermissions.fromString("rwx------"), Files.getPosixFilePermissions(directory));
         }
+    }
+
+    @Test
+    void pendingImportsPreserveDifferentLoginsWithTheSameNameHint() throws IOException, InterruptedException {
+        final AltAccounts accounts = new AltAccounts(root);
+        accounts.load();
+        final AltManager manager = new AltManager(accounts, new MinecraftAuth());
+        final String first = "M." + "a".repeat(120) + ".b.c.d";
+        final String second = "M." + "b".repeat(120) + ".b.c.d";
+        Files.createDirectory(accounts.imports());
+        Files.writeString(accounts.imports().resolve("sample.txt"), "Example:" + first + "\nexample:" + second);
+
+        assertEquals(new AltManager.ImportResult(2, 0, 2, 0), manager.importAccounts());
+        accounts.load();
+        final List<SavedAlt> saved = accounts.accounts();
+        assertEquals(List.of(first, second), saved.stream().map(account -> account.credentials().refreshToken()).toList());
+        assertEquals(2, saved.stream().map(SavedAlt::id).distinct().count());
+
+        assertEquals(new AltManager.ImportResult(0, 2, 2, 0), manager.importAccounts());
+        accounts.load();
+        assertEquals(saved, accounts.accounts());
     }
 
     @Test
