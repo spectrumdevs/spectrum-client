@@ -8,7 +8,8 @@
             "best.spectrum.client.module.impl.combat.modules.aura.AuraReachTest",
             "best.spectrum.client.module.impl.player.modules.SafewalkFlightTest",
             "best.spectrum.client.module.impl.player.modules.automlg.SlabLandingTest",
-            "best.spectrum.client.module.impl.combat.modules.backtrack.BacktrackTeamTest"
+            "best.spectrum.client.module.impl.combat.modules.backtrack.BacktrackTeamTest",
+            "best.spectrum.client.module.impl.client.modules.HudHotbarTest"
         ]
     }
 }

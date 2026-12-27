@@ -50,6 +50,8 @@ import net.minecraft.client.gui.screens.options.OptionsSubScreen;
 import net.minecraft.client.gui.screens.social.SocialInteractionsScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
 
 import java.awt.Rectangle;
 import java.util.ArrayList;
@@ -153,8 +155,15 @@ public final class HUD extends Module {
     private float hotbarHeight(GuiCanvas canvas) {
         final Minecraft client = Minecraft.getInstance();
         if (!aboveHotbar.get() || client.gameMode == null || client.gui.hud.isHidden()) return 0;
-        // Vanilla's selected slot reaches 23 GUI units up, the armor and air rows reach 49.
-        final int height = client.gameMode.canHurtPlayer() ? 49 : 23;
+        int height = 23; // Top of the selected slot.
+        if (client.gameMode.canHurtPlayer() && client.getCameraEntity() instanceof Player camera) {
+            // Match Hud.extractPlayerHealth, including the previous health shown while hearts flash.
+            final int shown = Math.max(client.gui.hud.displayHealth, Mth.ceil(camera.getHealth()));
+            final float health = Math.max(camera.getMaxHealth(), shown);
+            final int rows = Mth.ceil((health + Mth.ceil(camera.getAbsorptionAmount())) / 20F);
+            final int rowSpacing = Math.max(12 - rows, 3);
+            height = 49 + (rows - 1) * rowSpacing;
+        }
         return height * client.getWindow().getGuiScale() * canvas.pixel();
     }
 
