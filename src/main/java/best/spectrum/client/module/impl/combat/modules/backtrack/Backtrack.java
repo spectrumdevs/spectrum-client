@@ -74,17 +74,22 @@ public final class Backtrack extends Module {
     private final BooleanSetting weaponsOnly = BooleanSetting.builder("weapons-only")
             .description("Only while holding a sword or axe").defaultValue(true).build();
     private final BooleanSetting mouseDown = BooleanSetting.builder("mouse-down")
+            .displayName("Require Attack Key")
             .description("Only while holding the attack key").build();
     private final BooleanSetting disableOnHit = BooleanSetting.builder("disable-on-hit")
+            .displayName("Release on Hit")
             .description("Immediate release of delayed movement when you take damage").defaultValue(true).build();
     private final BooleanSetting teams = BooleanSetting.builder("teams")
+            .displayName("Ignore Teammates")
             .description("Only players outside your team").defaultValue(true).build();
     private final BooleanSetting walls = BooleanSetting.builder("walls")
+            .displayName("Track Behind Walls")
             .description("Brief tracking behind cover").build();
 
     private final BooleanSetting showPosition = BooleanSetting.builder("show-position")
             .description("Ghost at the target's latest position").defaultValue(true).build();
     private final BooleanSetting filled = BooleanSetting.builder("filled")
+            .displayName("Fill Ghost")
             .description("Color inside the ghost outline")
             .defaultValue(true).visibleWhen(showPosition::get).build();
     private final ColorSetting fillColor = ColorSetting.builder("fill-color")

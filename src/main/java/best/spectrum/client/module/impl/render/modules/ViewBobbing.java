@@ -27,6 +27,7 @@ public final class ViewBobbing extends Module {
     }
 
     private final EnumSetting<When> when = EnumSetting.builder("when", When.class)
+            .displayName("Apply When")
             .description("Bobbing during flight or all movement")
             .defaultValue(When.FLIGHT)
             .build();

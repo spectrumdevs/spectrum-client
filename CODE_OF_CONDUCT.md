@@ -31,6 +31,13 @@ This guide sets the coding standards for contributions to Spectrum Client.
 - Use early returns for conditions that rule out work. Choose a loop or a stream based on which makes the operation easier to follow.
 - Comment on decisions the code can’t explain, such as why a Minecraft quirk requires a particular call order. For a known limitation, describe the limit and what would justify revisiting it.
 
+## Setting names
+
+- Use title case for setting labels. Capitalize the first and last words and all major words, as in `Blocks Only`, `Disable on Hit` and `Return to Start`.
+- Keep names short and clear within their module and group. Under `Knockback`, use `Horizontal` and `Vertical`.
+- Use familiar abbreviations such as `FOV`, `CPS`, `Min Distance` and `Max Distance`. Avoid cryptic shorthand such as `H` and `V`.
+- Name toggles so players can tell what enabling them does. Short labels like `Border` and `Blocks Only` work when the effect is obvious. When both forms sound natural, favor an action such as `Ignore Teammates`.
+
 ## Module and setting descriptions
 
 - Give every module and setting a description. Use sentence case and omit trailing punctuation.

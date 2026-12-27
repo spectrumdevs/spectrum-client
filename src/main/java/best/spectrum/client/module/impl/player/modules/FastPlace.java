@@ -21,7 +21,6 @@ public final class FastPlace extends Module {
             .defaultValue(0).bounds(0, 20).step(1).unit(" ticks")
             .build();
     private final BooleanSetting blocksOnly = BooleanSetting.builder("blocks-only")
-            .displayName("Blocks only")
             .description("Only while holding a block in either hand")
             .defaultValue(true)
             .build();

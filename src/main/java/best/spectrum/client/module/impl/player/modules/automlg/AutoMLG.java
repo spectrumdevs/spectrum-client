@@ -43,10 +43,12 @@ public final class AutoMLG extends Module {
     }
 
     private final EnumMultiSelectSetting<Type> types = EnumMultiSelectSetting.builder("types", Type.class)
+            .displayName("Items")
             .description("Items used to break your fall")
             .defaultValue(EnumSet.allOf(Type.class))
             .build();
     private final IntSetting minimumFallHeight = IntSetting.builder("minimum-fall-height")
+            .displayName("Min Fall Height")
             .description("Minimum fall height in blocks")
             .defaultValue(4).bounds(4, 50).step(1).unit(" blocks")
             .build();
@@ -55,6 +57,7 @@ public final class AutoMLG extends Module {
             .defaultValue(4.6D).bounds(1D, 6D).step(0.1D).precision(1).unit(" blocks")
             .build();
     private final BooleanSetting pickup = BooleanSetting.builder("pickup")
+            .displayName("Auto Pickup")
             .description("Automatic pickup of water or powder snow after landing")
             .defaultValue(true)
             .build();

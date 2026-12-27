@@ -45,7 +45,7 @@ public final class ModuleListWidget implements HudWidget.Painter {
     private static final Comparator<Row> SHORTEST_FIRST = Comparator.comparingDouble(row -> row.width);
     private static final Comparator<Row> LONGEST_FIRST = SHORTEST_FIRST.reversed();
     private final EnumSetting<Order> order = EnumSetting.builder("order", Order.class)
-            .displayName("Order By")
+            .displayName("Sort Order")
             .description("Sort order by displayed text width")
             .defaultValue(Order.LONGEST_TO_SHORTEST).build();
     private final BooleanSetting showModes = BooleanSetting.builder("show-modes")

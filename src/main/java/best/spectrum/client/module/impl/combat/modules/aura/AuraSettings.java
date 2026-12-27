@@ -37,6 +37,7 @@ final class AuraSettings {
             .description("Maximum hit distance in blocks")
             .defaultValue(3D).bounds(0D, 6D).onChange(this::constrainRanges).build();
     final BooleanSetting walls = BooleanSetting.builder("walls")
+            .displayName("Attack Through Walls")
             .description("Attacks through blocks").defaultValue(false).build();
     final DoubleSetting wallRange = DoubleSetting.builder("wall-range")
             .description("Maximum hit distance through blocks")
@@ -65,12 +66,15 @@ final class AuraSettings {
             .description("Aura off after a world change")
             .defaultValue(true).build();
     final BooleanSetting disableInContainers = BooleanSetting.builder("disable-in-containers")
+            .displayName("Pause in Containers")
             .description("No targeting while the inventory or a container is open").defaultValue(true).build();
 
     final EnumMultiSelectSetting<Target> targets = EnumMultiSelectSetting.builder("targets", Target.class)
+            .displayName("Entity Types")
             .description("Types of entities to attack")
             .defaultValue(Set.of(Target.PLAYERS, Target.HOSTILES)).build();
     final EnumSetting<Teams> teams = EnumSetting.builder("teams", Teams.class)
+            .displayName("Team Detection")
             .description("Teammate detection method").defaultValue(Teams.SCOREBOARD).build();
     final BooleanSetting targetInvisible = BooleanSetting.builder("target-invisible")
             .description("Invisible entities as targets").build();
@@ -78,6 +82,7 @@ final class AuraSettings {
             .description("No attacks on players using shields").build();
 
     final EnumSetting<RotationMode> rotationMode = EnumSetting.builder("rotation-mode", RotationMode.class)
+            .displayName("Mode")
             .description("Silent aim or camera movement")
             .defaultValue(RotationMode.SILENT).build();
     final EnumSetting<AimPoint> aimPoint = EnumSetting.builder("aim-point", AimPoint.class)
@@ -94,6 +99,7 @@ final class AuraSettings {
             .displayName("Mode").description("Automatic blocking method")
             .defaultValue(AutoBlock.NONE).build();
     final DoubleSetting autoBlockRange = DoubleSetting.builder("autoBlock-range")
+            .displayName("Range")
             .description("Maximum target distance in blocks for automatic blocking")
             .defaultValue(4D).bounds(0D, 6D).visibleWhen(() -> autoBlock.get() != AutoBlock.NONE).build();
 

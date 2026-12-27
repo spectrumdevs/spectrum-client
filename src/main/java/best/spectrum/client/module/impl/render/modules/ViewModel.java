@@ -16,16 +16,19 @@ import net.minecraft.world.InteractionHand;
 
 public final class ViewModel extends Module {
     private final FloatSetting positionX = FloatSetting.builder("x")
+            .displayName("Offset X")
             .description("Horizontal item offset")
             .bounds(-3F, 3F)
             .precision(2)
             .build();
     private final FloatSetting positionY = FloatSetting.builder("y")
+            .displayName("Offset Y")
             .description("Vertical item offset")
             .bounds(-3F, 3F)
             .precision(2)
             .build();
     private final FloatSetting positionZ = FloatSetting.builder("z")
+            .displayName("Offset Z")
             .description("Item depth offset")
             .bounds(-3F, 3F)
             .precision(2)

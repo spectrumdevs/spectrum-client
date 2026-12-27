@@ -45,8 +45,10 @@ public final class RearViewWidget implements HudWidget.Painter {
             .description("Color of the widget border")
             .defaultValue(Rgba.fromArgb(0xff0a1e36)).visibleWhen(border::get).build();
     private final BooleanSetting rounded = BooleanSetting.builder("rounded")
+            .displayName("Rounded Corners")
             .description("Rounded corners on the rear view").defaultValue(true).build();
     private final IntSetting radius = IntSetting.builder("radius")
+            .displayName("Corner Radius")
             .description("Radius of the rounded corners")
             .defaultValue(14).bounds(1, 96).step(1).visibleWhen(rounded::get).build();
     private final HudWidget widget = HudWidget.builder("rear-view", "RearView")

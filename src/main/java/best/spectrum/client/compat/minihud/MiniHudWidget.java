@@ -31,6 +31,7 @@ public final class MiniHudWidget implements HudWidget.Painter {
     private final BooleanSetting showTitle = BooleanSetting.builder("show-title")
             .description("MiniHUD title above the text").build();
     private final BooleanSetting disableTextBackdrop = BooleanSetting.builder("disable-text-backdrop")
+            .displayName("Hide Text Background")
             .defaultValue(true)
             .description("MiniHUD text without a background")
             .build();

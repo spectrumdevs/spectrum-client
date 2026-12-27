@@ -28,6 +28,7 @@ public final class UI extends Module {
             .description("Font family for Spectrum text")
             .build();
     private final DoubleSetting fontScale = DoubleSetting.builder("font-scale")
+            .displayName("Scale")
             .defaultValue(100D).bounds(75D, 135D).step(1D).unit("%")
             .description("Size of Spectrum text")
             .build();

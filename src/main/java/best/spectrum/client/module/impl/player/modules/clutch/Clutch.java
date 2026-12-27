@@ -57,6 +57,7 @@ public final class Clutch extends Module {
             .description("Only over drops with no solid ground below")
             .build();
     private final DoubleSetting minimumDrop = DoubleSetting.builder("minimum-fall-distance")
+            .displayName("Min Fall Distance")
             .description("Minimum drop in blocks")
             .defaultValue(0D).bounds(0D, 10D).step(0.1D).precision(1).unit(" blocks")
             .visibleWhen(() -> !voidOnly.get())
@@ -67,6 +68,7 @@ public final class Clutch extends Module {
             .defaultValue(0).bounds(0, 20).step(1).unit(" ticks")
             .build();
     private final BooleanSetting pauseConflicts = BooleanSetting.builder("disable-conflicting-modules")
+            .displayName("Pause Aim Modules")
             .description("Priority over other aiming modules during and shortly after a catch")
             .defaultValue(true)
             .build();

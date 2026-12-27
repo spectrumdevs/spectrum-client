@@ -31,12 +31,14 @@ public final class Velocity extends Module {
             .defaultValue(true)
             .build();
     private final FloatSetting horizontal = FloatSetting.builder("H")
+            .displayName("Horizontal")
             .description("Horizontal knockback multiplier")
             .defaultValue(0F)
             .bounds(0F, 1F)
             .precision(2)
             .build();
     private final FloatSetting vertical = FloatSetting.builder("V")
+            .displayName("Vertical")
             .description("Vertical knockback multiplier")
             .defaultValue(0F)
             .bounds(0F, 1F)
