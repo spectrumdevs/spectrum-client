@@ -140,6 +140,37 @@ class AltAccountsTest {
     }
 
     @Test
+    void removesCurrentAccountAndBanAfterSelectionChanges() throws IOException {
+        final AltAccounts accounts = new AltAccounts(root);
+        accounts.load();
+        final SavedAlt selected = accounts.save(null, account("First", "token"));
+        final SavedAlt other = accounts.save(null, account("Second", "other"));
+        accounts.invalidate(selected);
+        accounts.setRecordHypixelBans(true);
+        accounts.recordBan(selected.uuid(), 1234);
+
+        assertEquals(1, accounts.remove(List.of(selected)));
+        accounts.load();
+        assertEquals(List.of(other), accounts.accounts());
+        assertTrue(JsonFile.read(root.resolve("hypixel-bans.json")).isEmpty());
+        assertEquals(0, accounts.remove(List.of(selected)));
+    }
+
+    @Test
+    void deletingInvalidAccountsSkipsAccountsThatHaveRecovered() throws IOException {
+        final AltAccounts accounts = new AltAccounts(root);
+        accounts.load();
+        final SavedAlt recovered = accounts.save(null, account("First", "token").markInvalid());
+        accounts.save(null, account("Second", "other").markInvalid());
+        final List<SavedAlt> selected = accounts.accounts();
+        final SavedAlt valid = accounts.save(recovered, recovered);
+
+        assertEquals(1, accounts.remove(selected));
+        accounts.load();
+        assertEquals(List.of(valid), accounts.accounts());
+    }
+
+    @Test
     void staleResultsCannotResurrectDeletedCredentials() throws IOException {
         final AltAccounts accounts = new AltAccounts(root);
         accounts.load();

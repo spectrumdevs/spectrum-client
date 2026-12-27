@@ -127,10 +127,14 @@ public final class AltManagerScreen extends AccountScreen {
         minecraft.gui.setScreen(new ConfirmScreen(confirmed -> {
             minecraft.gui.setScreen(this);
             if (confirmed) {
-                runTask("Removing saved accounts...", "Could not save the account list.", () -> {
-                    accounts.remove(targets);
-                    return targets.size();
-                }, count -> show(count == 1 ? "Account removed." : "Removed " + count + " accounts.", GREEN));
+                runTask("Removing saved accounts...", "Could not save the account list.",
+                        () -> accounts.remove(targets), count -> {
+                            if (count != targets.size()) {
+                                show("Account list changed. Removed " + count + " of " + targets.size() + ".", GOLD);
+                            } else {
+                                show(count == 1 ? "Account removed." : "Removed " + count + " accounts.", GREEN);
+                            }
+                        });
             }
         }, Component.literal(targets.size() == 1 ? "Delete saved account?" : "Delete invalid accounts?"),
                 Component.literal("This removes " + description + " from Accounts and deletes the saved tokens."),

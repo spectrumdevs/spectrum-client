@@ -217,14 +217,31 @@ public final class AltAccounts {
         write(updated);
     }
 
-    public synchronized void remove(List<SavedAlt> selected) throws IOException {
-        final List<SavedAlt> updated = new ArrayList<>(accounts);
-        if (updated.removeAll(selected)) {
-            write(updated);
-            if (!bansUnavailable && selected.stream().anyMatch(account -> account.hypixelUnbanAt() != null)) {
-                writeBans(updated);
+    public synchronized int remove(List<SavedAlt> selected) throws IOException {
+        final Map<String, SavedAlt> targets = new HashMap<>();
+        for (final SavedAlt account : selected) {
+            targets.put(account.id(), account);
+        }
+
+        final List<SavedAlt> updated = new ArrayList<>();
+        boolean removedBan = false;
+        for (final SavedAlt account : accounts) {
+            final SavedAlt target = targets.get(account.id());
+            if (target == null || !target.uuid().equals(account.uuid()) || target.invalid() && !account.invalid()) {
+                updated.add(account);
+            } else {
+                targets.remove(account.id());
+                removedBan |= account.hypixelUnbanAt() != null;
             }
         }
+
+        final int removed = accounts.size() - updated.size();
+        if (removed == 0) return 0;
+        write(updated);
+        if (!bansUnavailable && removedBan) {
+            writeBans(updated);
+        }
+        return removed;
     }
 
     private void write(List<SavedAlt> updated) throws IOException {
