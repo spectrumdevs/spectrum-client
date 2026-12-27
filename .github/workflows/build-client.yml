@@ -9,6 +9,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       LIBGL_ALWAYS_SOFTWARE: '1'
+      # Use EGL for Minecraft's sRGB framebuffer when Xvfb lacks a matching GLX visual.
+      SDL_VIDEO_FORCE_EGL: '1'
     permissions:
       contents: read
     steps:
@@ -26,11 +28,10 @@ jobs:
       - name: Build the client
         run: ./gradlew --no-daemon clean build
 
-      - name: Check software OpenGL under Xvfb
+      - name: Install Mesa EGL for client game tests
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libglx-mesa0 mesa-utils
-          xvfb-run -a glxinfo -B | grep '^OpenGL renderer string:'
+          sudo apt-get install -y --no-install-recommends libegl1 libegl-mesa0
 
       - name: Run client game tests
         timeout-minutes: 5
