@@ -19,6 +19,7 @@ final class PlacementPredictions {
 
     private static final class Prediction {
         private @Nullable Prediction support;
+        private @Nullable Runnable onRejected;
         private boolean rejected;
 
         private Prediction(@Nullable Prediction support) {
@@ -28,6 +29,13 @@ final class PlacementPredictions {
 
     void placed(BlockPos target, BlockPos support) {
         pending.put(target.immutable(), new Prediction(pending.get(support)));
+    }
+
+    void onRejected(BlockPos target, Runnable action) {
+        final Prediction block = pending.get(target);
+        if (block != null) {
+            block.onRejected = action;
+        }
     }
 
     boolean usable(BlockPos support) {
@@ -45,6 +53,10 @@ final class PlacementPredictions {
         // Descendants retain this particular prediction even if the same cell is retried.
         if (reconciled) {
             block.support = null;
+            if (replaceable && block.onRejected != null) {
+                block.onRejected.run();
+            }
+            block.onRejected = null;
         }
     }
 

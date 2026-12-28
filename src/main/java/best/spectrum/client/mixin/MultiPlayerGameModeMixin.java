@@ -14,6 +14,7 @@ import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.impl.combat.modules.Criticals;
 import best.spectrum.client.module.impl.player.modules.AutoTool;
 import best.spectrum.client.module.impl.player.modules.automlg.AutoMLG;
+import best.spectrum.client.util.mining.BreakManager;
 import best.spectrum.client.util.placement.PlacementManager;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
@@ -41,6 +42,7 @@ abstract class MultiPlayerGameModeMixin {
         if (PlacementManager.getInstance().keepSilentSlot(Minecraft.getInstance())) return false;
         final AutoMLG mlg = ModuleManager.getInstance().active(AutoMLG.class).orElse(null);
         if (mlg != null && mlg.keepSupportSlot(Minecraft.getInstance())) return false;
+        if (BreakManager.getInstance().keepSilentSlot(Minecraft.getInstance())) return false;
         final AutoTool autoTool = ModuleManager.getInstance().active(AutoTool.class).orElse(null);
         return autoTool == null || !autoTool.keepTool(Minecraft.getInstance());
     }
@@ -50,6 +52,7 @@ abstract class MultiPlayerGameModeMixin {
     private boolean spectrum$continueMining(boolean sameTarget) {
         // An aborted break retains its target. A delayed click still needs vanilla's start action.
         if (!sameTarget || ((MultiPlayerGameMode) (Object) this).isDestroying()) return sameTarget;
+        if (BreakManager.getInstance().isMining()) return false;
         final AutoTool tool = ModuleManager.getInstance().active(AutoTool.class).orElse(null);
         return tool == null || !tool.hasTool();
     }

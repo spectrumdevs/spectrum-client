@@ -12,6 +12,9 @@ import best.spectrum.client.module.setting.EnumMultiSelectSetting;
 import best.spectrum.client.module.setting.EnumSetting;
 import best.spectrum.client.module.setting.Setting;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.component.DataComponentInitializers;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.data.registries.VanillaRegistries;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -31,6 +34,8 @@ class NoSlowTest {
     static void bootstrap() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+        BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(VanillaRegistries.createWorldLookup())
+                .forEach(DataComponentInitializers.PendingComponents::apply);
     }
 
     @Test

@@ -23,6 +23,7 @@ import best.spectrum.client.module.impl.player.modules.AutoTool;
 import best.spectrum.client.module.impl.player.modules.FastPlace;
 import best.spectrum.client.module.input.BindCapture;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
+import best.spectrum.client.util.mining.BreakManager;
 import best.spectrum.client.util.rotation.RotationManager;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
@@ -144,10 +145,13 @@ public abstract class MinecraftMixin {
 
     @WrapMethod(method = "continueAttack")
     private void spectrum$continueMining(boolean attacking, Operation<Void> original) {
-        final boolean continued = attacking && spectrum$mine(Action.CONTINUE_DESTROY, () -> {
+        final BooleanSupplier mine = () -> spectrum$mine(Action.CONTINUE_DESTROY, () -> {
             original.call(true);
             return true;
         });
+        // Use the one held-attack call in handleKeybinds, before vanilla ticks movement.
+        final boolean continued = attacking ? mine.getAsBoolean()
+                : missTime <= 0 && BreakManager.getInstance().mine((Minecraft) (Object) this, mine);
         if (!continued) {
             original.call(false);
         }
@@ -156,6 +160,7 @@ public abstract class MinecraftMixin {
     @Unique
     private boolean spectrum$mine(Action action, BooleanSupplier attack) {
         if (spectrum$cancelBlockInteraction(action)) return false;
+        if (BreakManager.getInstance().isMining()) return attack.getAsBoolean();
         final Minecraft minecraft = (Minecraft) (Object) this;
         if (missTime > 0 || minecraft.player.isUsingItem()
                 || action == Action.START_DESTROY && minecraft.player.isHandsBusy()) {

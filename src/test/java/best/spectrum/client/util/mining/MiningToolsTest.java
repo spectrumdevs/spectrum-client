@@ -5,9 +5,8 @@
  * SPDX-License-Identifier: CC-BY-NC-SA-4.0
  */
 
-package best.spectrum.client.module.impl.player.modules;
+package best.spectrum.client.util.mining;
 
-import best.spectrum.client.module.setting.IntSetting;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
@@ -43,7 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class AutoToolTest {
+class MiningToolsTest {
     private static HolderLookup.Provider lookup;
     private final Inventory inventory = new Inventory(null, new EntityEquipment());
 
@@ -64,25 +63,21 @@ class AutoToolTest {
 
     @Test
     void waitsOnlyAfterSwitchingToolsAndCountsTicksRatherThanMiningCalls() {
-        final AutoTool tool = new AutoTool();
-        final IntSetting delay = (IntSetting) tool.groups().stream().flatMap(group -> group.settings().stream())
-                .filter(setting -> setting.id().equals("tick-delay")).findFirst().orElseThrow();
+        final MiningTools tool = new MiningTools();
 
-        assertEquals(0, delay.get());
-        assertTrue(tool.ready(0, 3, 10));
+        assertTrue(tool.ready(0, 3, 10, 0));
 
-        delay.set(2);
-        assertTrue(tool.ready(0, 3, 11));
-        assertFalse(tool.ready(0, 4, 12));
-        assertFalse(tool.ready(0, 4, 12));
-        assertFalse(tool.ready(0, 4, 13));
-        assertTrue(tool.ready(0, 4, 14));
-        assertTrue(tool.ready(0, 4, 15));
+        assertTrue(tool.ready(0, 3, 11, 2));
+        assertFalse(tool.ready(0, 4, 12, 2));
+        assertFalse(tool.ready(0, 4, 12, 2));
+        assertFalse(tool.ready(0, 4, 13, 2));
+        assertTrue(tool.ready(0, 4, 14, 2));
+        assertTrue(tool.ready(0, 4, 15, 2));
 
-        assertFalse(tool.ready(0, 5, 16));
-        assertFalse(tool.ready(5, 5, 17));
-        assertTrue(tool.ready(5, 5, 18));
-        assertTrue(tool.ready(6, 6, 19));
+        assertFalse(tool.ready(0, 5, 16, 2));
+        assertFalse(tool.ready(5, 5, 17, 2));
+        assertTrue(tool.ready(5, 5, 18, 2));
+        assertTrue(tool.ready(6, 6, 19, 2));
     }
 
     @Test
@@ -92,7 +87,7 @@ class AutoToolTest {
         final ItemStack pickaxe = new ItemStack(Items.IRON_PICKAXE);
         final AttributeInstance efficiency = new AttributeInstance(Attributes.MINING_EFFICIENCY, ignored -> {});
         efficiency.setBaseValue(2);
-        assertEquals(28, AutoTool.toolEfficiency(efficiency, axe));
+        assertEquals(28, MiningTools.toolEfficiency(efficiency, axe));
         assertEquals(2, efficiency.getValue());
 
         axe.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
@@ -101,15 +96,15 @@ class AutoToolTest {
             }
         });
 
-        assertEquals(2, AutoTool.toolEfficiency(efficiency, pickaxe));
-        assertEquals(28, AutoTool.toolEfficiency(efficiency, axe));
+        assertEquals(2, MiningTools.toolEfficiency(efficiency, pickaxe));
+        assertEquals(28, MiningTools.toolEfficiency(efficiency, axe));
         assertEquals(28, efficiency.getValue());
     }
 
     @Test
     void usesOnlyTheSelectedToolsEmulatedEfficiencyDuringMining() {
         final Holder<Enchantment> efficiency = lookup.getOrThrow(Enchantments.EFFICIENCY);
-        final AutoTool.LegacyMining legacy = new AutoTool.LegacyMining(efficiency, false);
+        final MiningTools.LegacyMining legacy = new MiningTools.LegacyMining(efficiency, false);
         final AttributeInstance attribute = new AttributeInstance(Attributes.MINING_EFFICIENCY, ignored -> {});
         final ItemStack pickaxe = new ItemStack(Items.NETHERITE_PICKAXE);
         pickaxe.enchant(efficiency, 5);
@@ -140,8 +135,8 @@ class AutoToolTest {
     @Test
     void ranksLegacyToolsUsingTheSameEfficiencyRulesAsMining() {
         final Holder<Enchantment> efficiency = lookup.getOrThrow(Enchantments.EFFICIENCY);
-        final AutoTool.LegacyMining legacy = new AutoTool.LegacyMining(efficiency, false);
-        final AutoTool.LegacyMining early = new AutoTool.LegacyMining(efficiency, true);
+        final MiningTools.LegacyMining legacy = new MiningTools.LegacyMining(efficiency, false);
+        final MiningTools.LegacyMining early = new MiningTools.LegacyMining(efficiency, true);
         final ItemStack pickaxe = new ItemStack(Items.DIAMOND_PICKAXE);
         pickaxe.enchant(efficiency, 5);
         inventory.setItem(0, new ItemStack(Items.IRON_SWORD));
@@ -149,10 +144,10 @@ class AutoToolTest {
         inventory.setItem(2, pickaxe);
         inventory.setItem(3, new ItemStack(Items.IRON_SHOVEL));
 
-        assertEquals(2, AutoTool.bestSlot(inventory, Blocks.STONE.defaultBlockState(), legacy));
-        assertEquals(3, AutoTool.bestSlot(inventory, Blocks.DIRT.defaultBlockState(), legacy));
-        assertEquals(2, AutoTool.bestSlot(inventory, Blocks.DIRT.defaultBlockState(), early));
-        assertEquals(3, AutoTool.bestSlot(inventory, Blocks.SNOW_BLOCK.defaultBlockState(), early));
+        assertEquals(2, MiningTools.bestSlot(inventory, Blocks.STONE.defaultBlockState(), legacy));
+        assertEquals(3, MiningTools.bestSlot(inventory, Blocks.DIRT.defaultBlockState(), legacy));
+        assertEquals(2, MiningTools.bestSlot(inventory, Blocks.DIRT.defaultBlockState(), early));
+        assertEquals(3, MiningTools.bestSlot(inventory, Blocks.SNOW_BLOCK.defaultBlockState(), early));
     }
 
     @Test
@@ -223,6 +218,6 @@ class AutoToolTest {
     }
 
     private int bestSlot(Block block) {
-        return AutoTool.bestSlot(inventory, block.defaultBlockState(), null);
+        return MiningTools.bestSlot(inventory, block.defaultBlockState(), null);
     }
 }

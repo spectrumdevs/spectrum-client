@@ -31,6 +31,22 @@ class PlacementPredictionsTest {
     }
 
     @Test
+    void repairTrackingDistinguishesARejectedPlacementFromALaterBreak() {
+        predictions.placed(first, BlockPos.ZERO);
+        predictions.placed(second, first);
+        final boolean[] rejected = new boolean[2];
+        predictions.onRejected(first, () -> rejected[0] = true);
+        predictions.onRejected(second, () -> rejected[1] = true);
+        predictions.update(first, false, true);
+        predictions.update(first, true, false);
+        predictions.update(second, true, false);
+        assertFalse(rejected[0]);
+        assertFalse(rejected[1]);
+        predictions.update(second, true, true);
+        assertTrue(rejected[1]);
+    }
+
+    @Test
     void retryingTheSameCellCannotReviveAnOldChain() {
         predictions.placed(first, BlockPos.ZERO);
         predictions.placed(second, first);

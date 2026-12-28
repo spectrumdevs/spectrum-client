@@ -10,6 +10,7 @@ package best.spectrum.client;
 import best.spectrum.client.command.CommandManager;
 import best.spectrum.client.config.ConfigManager;
 import best.spectrum.client.event.EventManager;
+import best.spectrum.client.util.mining.BreakManager;
 import best.spectrum.client.util.placement.PlacementManager;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
@@ -31,6 +32,7 @@ public final class SpectrumClient implements ClientModInitializer {
     public void onInitializeClient() {
         final long startTimeMillis = System.currentTimeMillis();
         EventManager.getInstance().register(PlacementManager.getInstance());
+        EventManager.getInstance().register(BreakManager.getInstance());
         ConfigManager.init();
         CommandManager.init();
         LOGGER.info("{} Client {} initialized in {}ms.",

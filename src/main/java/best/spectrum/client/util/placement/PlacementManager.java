@@ -23,6 +23,7 @@ import best.spectrum.client.mixin.MultiPlayerGameModeInvoker;
 import best.spectrum.client.module.Module;
 import best.spectrum.client.util.inventory.HotbarManager;
 import best.spectrum.client.util.inventory.HotbarManager.Mode;
+import best.spectrum.client.util.mining.BreakManager;
 import best.spectrum.client.util.rotation.Rotation;
 import best.spectrum.client.util.rotation.RotationManager;
 import best.spectrum.client.util.rotation.RotationMode;
@@ -30,6 +31,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.util.Mth;
@@ -106,12 +108,17 @@ public final class PlacementManager {
         }
     }
 
+    public void onRejected(BlockPos target, Runnable action) {
+        predictions.onRejected(target, action);
+    }
+
     public static boolean canUse(Minecraft minecraft, LocalPlayer player) {
         return RotationManager.canRotate(minecraft) && minecraft.getCameraEntity() == player
                 && minecraft.gui.screen() == null && minecraft.isWindowActive() && minecraft.mouseHandler.isMouseGrabbed()
                 && !player.getAbilities().flying && !player.isFallFlying()
                 && !player.isPassenger() && !player.isUsingItem() && !player.isHandsBusy()
-                && !minecraft.gameMode.isDestroying();
+                // A higher-priority placement can interrupt a managed break during input arbitration.
+                && (!minecraft.gameMode.isDestroying() || BreakManager.getInstance().isBreaking());
     }
 
     public static boolean canUseOffhand(LocalPlayer player) {
@@ -292,10 +299,16 @@ public final class PlacementManager {
     }
 
     public Result place(Module owner, Minecraft minecraft) {
+        return place(owner, minecraft, true);
+    }
+
+    public Result place(Module owner, Minecraft minecraft, boolean raycast) {
         final LocalPlayer player = minecraft.player;
         final Request request = active;
-        if (request == null || !controls(owner) || !canUse(minecraft, player) || attemptedTick == player.tickCount)
+        if (request == null || !controls(owner) || !canUse(minecraft, player)
+                || minecraft.gameMode.isDestroying() || attemptedTick == player.tickCount) {
             return Result.DEFERRED;
+        }
 
         // Vanilla picks before travel, from the position and sneak state reported on the preceding tick.
         if (request.usesCurrentAim() && (!positionMatches(reportedPosition, player.position())
@@ -318,7 +331,7 @@ public final class PlacementManager {
             // Vanilla buckets raycast again inside use(), using the player's actual angles.
             player.setYRot(aim.yaw());
             player.setXRot(aim.pitch());
-            final BlockHitResult hit = pick(player, request, stack);
+            final BlockHitResult hit = pick(player, request, stack, raycast);
             if (hit == null) return Result.DEFERRED;
 
             final InteractionHand hand = placement.slot() == Inventory.SLOT_OFFHAND
@@ -341,11 +354,20 @@ public final class PlacementManager {
         return reported != null && reported.distanceToSqr(current) <= Mth.square(2.0E-4);
     }
 
-    private @Nullable BlockHitResult pick(LocalPlayer player, Request request, ItemStack stack) {
+    private @Nullable BlockHitResult pick(LocalPlayer player, Request request, ItemStack stack, boolean raycast) {
         final double range = request.range();
-        final HitResult ray = stack.getItem() instanceof BlockItem && !request.usesCurrentAim()
-                ? LocalPlayer.pick(player, range, player.entityInteractionRange(), 1F)
-                : player.raycastHitResult(1F, player);
+        final Placement placement = request.placement();
+        final Direction face = placement.face();
+        final HitResult ray;
+        if (!raycast && stack.getItem() instanceof BlockItem && face != null) {
+            final BlockPos support = placement.target().relative(face.getOpposite());
+            if (!BlockSupport.usable(player.level(), support, player.level().getBlockState(support))) return null;
+            ray = new BlockHitResult(placement.point(), face, support, false);
+        } else {
+            ray = stack.getItem() instanceof BlockItem && !request.usesCurrentAim()
+                    ? LocalPlayer.pick(player, range, player.entityInteractionRange(), 1F)
+                    : player.raycastHitResult(1F, player);
+        }
         if (!(ray instanceof BlockHitResult hit) || hit.isWorldBorderHit()) return null;
 
         // An empty bucket picks up the source, but the normal crosshair can hit the block behind it.
@@ -353,7 +375,7 @@ public final class PlacementManager {
         final BlockHitResult clicked = collecting
                 ? Item.getPlayerPOVHitResult(player.level(), player, ClipContext.Fluid.SOURCE_ONLY) : hit;
         // Use vanilla reach for the current crosshair. Follow-up plans also have a configured range.
-        if (!request.placement().matches(clicked) || !player.isWithinBlockInteractionRange(clicked.getBlockPos(),
+        if (!placement.matches(clicked) || !player.isWithinBlockInteractionRange(clicked.getBlockPos(),
                 request.usesCurrentAim() ? 0 : 1)
                 || !player.level().getWorldBorder().isWithinBounds(clicked.getBlockPos())) return null;
         if (!collecting && !player.getEyePosition().closerThan(hit.getLocation(), range)) return null;
