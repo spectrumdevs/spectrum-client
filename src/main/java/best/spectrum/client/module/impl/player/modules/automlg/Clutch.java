@@ -10,6 +10,7 @@ package best.spectrum.client.module.impl.player.modules.automlg;
 import best.spectrum.client.module.impl.player.modules.automlg.AutoMLG.Type;
 import best.spectrum.client.util.inventory.HotbarManager;
 import best.spectrum.client.util.inventory.HotbarManager.Mode;
+import best.spectrum.client.util.placement.BlockSupport;
 import best.spectrum.client.util.placement.Placement;
 import best.spectrum.client.util.rotation.RotationManager;
 import net.minecraft.client.player.LocalPlayer;
@@ -231,7 +232,13 @@ record Clutch(BlockPos landing, BlockPos target, Vec3 point, @Nullable Direction
             return new Clutch(landing, target.above(), hit.getLocation(), Direction.UP, item, slot);
         }
         final Clutch action = new Clutch(landing, target, hit.getLocation(), side.getOpposite(), item, slot);
-        return action.matches(hit) ? action : null;
+        final boolean matches = action.matches(hit);
+        if (manual || matches && action.inReach(eye, range)) return matches ? action : null;
+
+        // Keep the planned ladder approach when possible, but use an exposed edge if it is the only click.
+        final BlockHitResult edge = BlockSupport.raycast(player.level(), anchor, side.getOpposite(), eye, range);
+        if (edge != null) return new Clutch(landing, target, edge.getLocation(), edge.getDirection(), item, slot);
+        return matches ? action : null;
     }
 
     private static Vec3 supportAim(LocalPlayer player, BlockPos landing, BlockPos support, Vec3 floor, double range) {

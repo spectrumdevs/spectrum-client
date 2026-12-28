@@ -23,6 +23,7 @@ import best.spectrum.client.module.setting.EnumSetting;
 import best.spectrum.client.module.setting.IntSetting;
 import best.spectrum.client.util.inventory.HotbarManager;
 import best.spectrum.client.util.inventory.HotbarManager.Mode;
+import best.spectrum.client.util.placement.BuildingBlocks;
 import best.spectrum.client.util.placement.Placement;
 import best.spectrum.client.util.placement.PlacementManager;
 import best.spectrum.client.util.placement.PlacementManager.Aim;
@@ -35,18 +36,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.FallingBlock;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
-
-import java.util.function.Predicate;
 
 public final class Clutch extends Module {
     private final BooleanSetting sneakOnly = BooleanSetting.builder("sneak-only")
@@ -128,11 +120,7 @@ public final class Clutch extends Module {
 
     private @Nullable Placement plan(LocalPlayer player) {
         final Inventory inventory = player.getInventory();
-        final Predicate<ItemStack> usable = stack ->
-                catchBlock(stack.getItem(), player.level(), player.blockPosition())
-                        && !player.getCooldowns().isOnCooldown(stack)
-                        && stack.isItemEnabled(player.level().enabledFeatures());
-        final int slot = blockSlot(inventory, swap.get(), usable, PlacementManager.canUseOffhand(player));
+        final int slot = BuildingBlocks.find(player, swap.get());
         if (slot < 0) return null;
 
         final Motion motion = motion(player);
@@ -144,13 +132,6 @@ public final class Clutch extends Module {
         final BlockPos target = hit.getBlockPos().relative(hit.getDirection());
         return new Placement(target, hit.getLocation(), hit.getDirection(), inventory.getItem(slot).getItem(), slot,
                 motion.nextEye());
-    }
-
-    static int blockSlot(Inventory inventory, Mode swap, Predicate<ItemStack> usable, boolean offhand) {
-        // Try both hands in vanilla order before making an automatic hotbar selection.
-        final int held = HotbarManager.find(inventory, Mode.NONE, usable, offhand);
-        if (held >= 0 || swap == Mode.NONE) return held;
-        return HotbarManager.find(inventory, swap, usable, false);
     }
 
     private Motion motion(LocalPlayer player) {
@@ -172,13 +153,6 @@ public final class Clutch extends Module {
         final Vec3 step = player.onGround() ? ground : air;
         final Vec3 nextEye = eye.add(player.getDeltaMovement()).add(step.yRot((camera - yaw) * Mth.DEG_TO_RAD));
         return new Motion(takeoffY, ground, air, nextEye);
-    }
-
-    static boolean catchBlock(Item candidate, BlockGetter world, BlockPos pos) {
-        if (!(candidate instanceof BlockItem item) || item.getBlock() instanceof FallingBlock) return false;
-        final BlockState state = item.getBlock().defaultBlockState();
-        return !state.hasBlockEntity() && state.isCollisionShapeFullBlock(world, pos)
-                && (!(world instanceof Level level) || state.getMenuProvider(level, pos) == null);
     }
 
     @Subscribe

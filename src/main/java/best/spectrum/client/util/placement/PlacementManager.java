@@ -51,7 +51,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.CollisionContext;
 import org.jspecify.annotations.Nullable;
 
 public final class PlacementManager {
@@ -383,21 +382,27 @@ public final class PlacementManager {
         return hit;
     }
 
+    static @Nullable BlockState placementState(LocalPlayer player, BlockPos target, InteractionHand hand,
+                                               ItemStack stack, BlockHitResult hit) {
+        if (!(stack.getItem() instanceof BlockItem block) || !block.getBlock().isEnabled(player.level().enabledFeatures())
+                || player.level().isOutsideBuildHeight(target)
+                || !player.level().getWorldBorder().isWithinBounds(target)) return null;
+        final BlockPlaceContext click = new BlockPlaceContext(player, hand, stack, hit);
+        if (!click.canPlace()) return null;
+        final BlockPlaceContext context = block.updatePlacementContext(click);
+        if (context == null || !context.getClickedPos().equals(target)) return null;
+        // Vanilla checks survival and entity overlap against the actual shape for this click.
+        return block.getPlacementState(context);
+    }
+
     private boolean interact(Minecraft minecraft, Request request, InteractionHand hand, ItemStack stack,
                              BlockHitResult hit) {
         final LocalPlayer player = minecraft.player;
         final Placement placement = request.placement();
         BlockState expected = null;
-        if (stack.getItem() instanceof BlockItem block) {
-            final BlockPos target = placement.target();
-            final BlockPlaceContext context = new BlockPlaceContext(player, hand, stack, hit);
-            if (!context.canPlace() || !context.getClickedPos().equals(target)
-                    || minecraft.level.isOutsideBuildHeight(target)
-                    || !minecraft.level.getWorldBorder().isWithinBounds(target)) return false;
-            expected = block.getBlock().getStateForPlacement(context);
-            if (expected == null || stack.is(Items.LADDER) && expected.getValue(LadderBlock.FACING) != placement.face()
-                    || !expected.canSurvive(minecraft.level, target)
-                    || !minecraft.level.isUnobstructed(expected, target, CollisionContext.placementContext(player)))
+        if (stack.getItem() instanceof BlockItem) {
+            expected = placementState(player, placement.target(), hand, stack, hit);
+            if (expected == null || stack.is(Items.LADDER) && expected.getValue(LadderBlock.FACING) != placement.face())
                 return false;
         }
 

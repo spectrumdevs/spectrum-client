@@ -7,18 +7,15 @@
 
 package best.spectrum.client.module.impl.player.modules.clutch;
 
+import best.spectrum.client.util.placement.BlockSupport;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.CollisionGetter;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
@@ -31,7 +28,6 @@ record ClutchPlanner(CollisionGetter world, Vec3 eye, AABB body, double reach, i
                      double minimumDrop, Motion motion) {
     private static final double EPSILON = 1.0E-6;
     private static final int MAX_TICKS = 40;
-    private static final Direction[] SIDES = Direction.values();
 
     record Motion(int takeoffY, Vec3 groundInput, Vec3 airInput, Vec3 nextEye) {
         Vec3 acceleration(boolean grounded, float friction) {
@@ -188,49 +184,11 @@ record ClutchPlanner(CollisionGetter world, Vec3 eye, AABB body, double reach, i
     }
 
     private @Nullable Route support(BlockPos fill, int length) {
-        boolean connected = false;
-        BlockHitResult best = null;
-        for (final Direction side : SIDES) {
-            final BlockPos anchor = fill.relative(side);
-            final BlockState state = world.getBlockState(anchor);
-            if (state.canBeReplaced() || state.hasBlockEntity() || !world.getWorldBorder().isWithinBounds(anchor)
-                    || world instanceof Level level && state.getMenuProvider(level, anchor) != null
-                    || state.getCollisionShape(world, anchor).isEmpty()) continue;
-
-            connected = true;
-            final Direction face = side.getOpposite();
-            for (final AABB part : state.getShape(world, anchor).toAabbs()) {
-                final AABB bounds = part.move(anchor);
-                final Direction.Axis axis = face.getAxis();
-                final double edge = face.getAxisDirection() == Direction.AxisDirection.POSITIVE
-                        ? bounds.max(axis) : bounds.min(axis);
-                final Vec3 center = bounds.getCenter().with(axis, edge);
-                final Vec3 point = eye.closerThan(center, reach) ? center : nearestPoint(bounds).with(axis, edge);
-                if (!eye.closerThan(point, reach)) continue;
-                // Begin turning while crossing the edge. The controller still requires a real ray at click time.
-                final Vec3 from = (eye.get(axis) - edge) * face.getAxisDirection().getStep() > 0
-                        ? eye : motion.nextEye();
-                final BlockHitResult hit = world.clip(new ClipContext(from, point.relative(side, 0.001),
-                        ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, CollisionContext.empty()));
-                if (hit.getType() != HitResult.Type.BLOCK || hit.isInside() || hit.getDirection() != face
-                        || !anchor.equals(hit.getBlockPos())) continue;
-                if (best == null || closer(hit, best)) {
-                    best = hit;
-                }
-            }
-        }
-        if (!connected || !world.isUnobstructed(null, Shapes.block().move(fill))) return null;
-        return new Route(length, best);
+        final BlockSupport support = BlockSupport.find(world, fill, eye, reach, true, motion.nextEye());
+        return support.connected() ? new Route(length, support.hit()) : null;
     }
 
     private boolean closer(BlockHitResult hit, BlockHitResult other) {
         return eye.distanceToSqr(hit.getLocation()) < eye.distanceToSqr(other.getLocation());
-    }
-
-    private Vec3 nearestPoint(AABB bounds) {
-        // Keep a small margin so the ray cannot slip onto an adjacent face at maximum reach.
-        final AABB inset = bounds.deflate(0.02);
-        return new Vec3(Math.clamp(eye.x, inset.minX, inset.maxX), Math.clamp(eye.y, inset.minY, inset.maxY),
-                Math.clamp(eye.z, inset.minZ, inset.maxZ));
     }
 }

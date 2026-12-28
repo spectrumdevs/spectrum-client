@@ -8,20 +8,12 @@
 package best.spectrum.client.module.impl.player.modules.clutch;
 
 import best.spectrum.client.module.impl.player.modules.clutch.ClutchPlanner.Motion;
-import best.spectrum.client.util.inventory.HotbarManager.Mode;
+import best.spectrum.client.util.placement.BlockSupport;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.component.DataComponentInitializers;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.data.registries.VanillaRegistries;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityEquipment;
-import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.CollisionGetter;
 import net.minecraft.world.level.block.Blocks;
@@ -42,7 +34,6 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -55,35 +46,6 @@ class ClutchPlannerTest {
     static void bootstrap() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
-        BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(VanillaRegistries.createWorldLookup())
-                .forEach(DataComponentInitializers.PendingComponents::apply);
-    }
-
-    @Test
-    void prefersTheMainHandThenTheOffhandBeforeSwitchingSlots() {
-        final Inventory inventory = new Inventory(null, new EntityEquipment());
-        inventory.setSelectedSlot(3);
-        inventory.setItem(4, new ItemStack(Items.STONE));
-        inventory.setItem(Inventory.SLOT_OFFHAND, new ItemStack(Items.COBBLESTONE));
-        for (final Mode mode : Mode.values()) {
-            inventory.setItem(3, new ItemStack(Items.DIRT));
-            assertEquals(3, Clutch.blockSlot(inventory, mode, stack -> stack.getItem() instanceof BlockItem, true));
-
-            inventory.setItem(3, ItemStack.EMPTY);
-            assertEquals(Inventory.SLOT_OFFHAND,
-                    Clutch.blockSlot(inventory, mode, stack -> stack.getItem() instanceof BlockItem, true));
-            assertEquals(mode == Mode.NONE ? Inventory.NOT_FOUND_INDEX : 4,
-                    Clutch.blockSlot(inventory, mode, stack -> stack.getItem() instanceof BlockItem, false));
-            assertEquals(3, inventory.getSelectedSlot());
-            assertTrue(inventory.getItem(Inventory.SLOT_OFFHAND).is(Items.COBBLESTONE));
-        }
-    }
-
-    @Test
-    void selectsStableFullBlocks() {
-        assertTrue(Clutch.catchBlock(Items.STONE, world, BlockPos.ZERO));
-        assertFalse(Clutch.catchBlock(Items.STONE_SLAB, world, BlockPos.ZERO));
-        assertFalse(Clutch.catchBlock(Items.SAND, world, BlockPos.ZERO));
     }
 
     @Test
@@ -98,6 +60,62 @@ class ClutchPlannerTest {
             assertEquals(side, hit.getDirection());
             assertTrue(hit.getLocation().y < slab.getY() + 0.5);
         }
+    }
+
+    @Test
+    void aimsAtTheCenterWhenTheWholeFaceIsVisible() {
+        world.blocks.put(BlockPos.ZERO, Blocks.STONE.defaultBlockState());
+        final BlockHitResult hit = BlockSupport.find(world, BlockPos.ZERO.east(), new Vec3(2, 1, 0.5),
+                4.5, true, null).hit();
+        assertNotNull(hit);
+        assertTrue(hit.getLocation().closerThan(new Vec3(1, 0.5, 0.5), 0.001));
+    }
+
+    @Test
+    void findsTheSliverAboveAWallButRejectsAFullyHiddenFace() {
+        for (final Direction side : Direction.Plane.HORIZONTAL) {
+            for (final Direction turn : List.of(side.getClockWise(), side.getCounterClockWise())) {
+                world.blocks.clear();
+                final BlockPos wall = BlockPos.ZERO.above().relative(side);
+                final BlockPos support = wall.above().relative(turn);
+                world.blocks.put(wall, Blocks.STONE.defaultBlockState());
+                world.blocks.put(support, Blocks.STONE.defaultBlockState());
+                final Vec3 eye = new Vec3(0.5, 1.62, 0.5).relative(side, 0.499).relative(turn, -0.1);
+                final BlockHitResult hit = BlockSupport.find(world, wall.above(), eye, 4.5, true, null).hit();
+                assertNotNull(hit, side + " " + turn);
+                assertEquals(support, hit.getBlockPos());
+                assertEquals(turn.getOpposite(), hit.getDirection());
+                final double edge = side.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 : 0;
+                assertTrue(Math.abs(hit.getLocation().get(side.getAxis()) - edge) < 0.003);
+                assertNull(BlockSupport.find(world, wall.above(), eye.relative(side, 0.2), 4.5, true, null).hit());
+            }
+        }
+    }
+
+    @Test
+    void reachesTheLastFewThousandthsOfACornerWithoutExtendingReach() {
+        world.blocks.put(BlockPos.ZERO, Blocks.STONE.defaultBlockState());
+        final Vec3 eye = new Vec3(4, 4, 2.49);
+        for (final boolean raycast : new boolean[]{true, false}) {
+            final BlockHitResult hit = BlockSupport.find(world, BlockPos.ZERO.east(), eye, 4.5, raycast, null).hit();
+            assertNotNull(hit);
+            assertEquals(Direction.EAST, hit.getDirection());
+            assertTrue(hit.getLocation().y > 0.995 && hit.getLocation().z > 0.99);
+            assertTrue(eye.closerThan(hit.getLocation(), 4.5));
+            assertNull(BlockSupport.find(world, BlockPos.ZERO.east(), eye.add(0, 0, 0.02), 4.5, raycast, null).hit());
+        }
+    }
+
+    @Test
+    void startsAClutchWhenOnlyTheTopEdgeIsInReach() {
+        world.blocks.put(BlockPos.ZERO, Blocks.STONE.defaultBlockState());
+        final ClutchPlanner base = planner(new Vec3(3.5, 3, 0.5), 0, false, 0);
+        final double reach = Math.hypot(2.5, 3.62) + 0.002;
+        final ClutchPlanner tight = new ClutchPlanner(world, base.eye(), base.body(), reach, 0, false, 0, base.motion());
+        final BlockHitResult hit = tight.find(FALLING, false, 0.08, 0);
+        assertNotNull(hit);
+        assertEquals(Direction.EAST, hit.getDirection());
+        assertTrue(hit.getLocation().y > 0.997 && base.eye().closerThan(hit.getLocation(), reach));
     }
 
     @Test
