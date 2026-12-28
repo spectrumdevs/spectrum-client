@@ -19,11 +19,13 @@ import best.spectrum.client.event.WorldChangeEvent;
 import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.impl.combat.modules.Criticals;
 import best.spectrum.client.module.impl.combat.modules.aura.Aura;
+import best.spectrum.client.module.impl.player.modules.AutoTool;
 import best.spectrum.client.module.impl.player.modules.FastPlace;
 import best.spectrum.client.module.input.BindCapture;
 import best.spectrum.client.ui.clickgui.screen.ClickGuiController;
 import best.spectrum.client.util.rotation.RotationManager;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.Minecraft;
@@ -40,9 +42,10 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+import java.util.function.BooleanSupplier;
 
 @Mixin(Minecraft.class)
 public abstract class MinecraftMixin {
@@ -132,18 +135,36 @@ public abstract class MinecraftMixin {
         }
     }
 
-    @Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
-    private void spectrum$preventDigging(CallbackInfoReturnable<Boolean> callback) {
+    @WrapMethod(method = "startAttack")
+    private boolean spectrum$startMining(Operation<Boolean> original) {
         final HitResult hit = ((Minecraft) (Object) this).hitResult;
-        if (hit != null && hit.getType() == HitResult.Type.BLOCK && spectrum$cancelBlockInteraction(Action.START_DESTROY)) {
-            callback.setReturnValue(false);
+        if (hit == null || hit.getType() != HitResult.Type.BLOCK) return original.call();
+        return spectrum$mine(Action.START_DESTROY, () -> original.call());
+    }
+
+    @WrapMethod(method = "continueAttack")
+    private void spectrum$continueMining(boolean attacking, Operation<Void> original) {
+        final boolean continued = attacking && spectrum$mine(Action.CONTINUE_DESTROY, () -> {
+            original.call(true);
+            return true;
+        });
+        if (!continued) {
+            original.call(false);
         }
     }
 
-    @ModifyArg(method = "handleKeybinds", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/Minecraft;continueAttack(Z)V"))
-    private boolean spectrum$preventContinuedDigging(boolean attacking) {
-        return attacking && !spectrum$cancelBlockInteraction(Action.CONTINUE_DESTROY);
+    @Unique
+    private boolean spectrum$mine(Action action, BooleanSupplier attack) {
+        if (spectrum$cancelBlockInteraction(action)) return false;
+        final Minecraft minecraft = (Minecraft) (Object) this;
+        if (missTime > 0 || minecraft.player.isUsingItem()
+                || action == Action.START_DESTROY && minecraft.player.isHandsBusy()) {
+            return attack.getAsBoolean();
+        }
+
+        // Vanilla checks for a spear before it ever calls the game mode's mining methods.
+        final AutoTool tool = ModuleManager.getInstance().active(AutoTool.class).orElse(null);
+        return tool == null ? attack.getAsBoolean() : tool.mine(minecraft, action, attack);
     }
 
     @Unique

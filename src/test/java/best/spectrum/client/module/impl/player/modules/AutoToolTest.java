@@ -9,6 +9,7 @@ package best.spectrum.client.module.impl.player.modules;
 
 import best.spectrum.client.module.setting.IntSetting;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
@@ -28,7 +29,9 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -37,6 +40,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AutoToolTest {
@@ -82,22 +86,73 @@ class AutoToolTest {
     }
 
     @Test
-    void waitsForThePreviousToolsEfficiencyToClear() {
+    void comparesIncomingAndOutgoingEfficiencyWithoutChangingThePlayer() {
         final ItemStack axe = new ItemStack(Items.DIAMOND_AXE);
         axe.enchant(lookup.lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.EFFICIENCY), 5);
         final ItemStack pickaxe = new ItemStack(Items.IRON_PICKAXE);
         final AttributeInstance efficiency = new AttributeInstance(Attributes.MINING_EFFICIENCY, ignored -> {});
+        efficiency.setBaseValue(2);
+        assertEquals(28, AutoTool.toolEfficiency(efficiency, axe));
+        assertEquals(2, efficiency.getValue());
+
         axe.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
             if (attribute.equals(Attributes.MINING_EFFICIENCY)) {
                 efficiency.addTransientModifier(modifier);
             }
         });
 
-        assertTrue(AutoTool.hasStaleEfficiency(efficiency, pickaxe, Blocks.STONE.defaultBlockState()));
-        assertFalse(AutoTool.hasStaleEfficiency(efficiency, pickaxe, Blocks.DIRT.defaultBlockState()));
-        assertFalse(AutoTool.hasStaleEfficiency(efficiency, axe, Blocks.OAK_LOG.defaultBlockState()));
-        efficiency.removeModifiers();
-        assertFalse(AutoTool.hasStaleEfficiency(efficiency, pickaxe, Blocks.STONE.defaultBlockState()));
+        assertEquals(2, AutoTool.toolEfficiency(efficiency, pickaxe));
+        assertEquals(28, AutoTool.toolEfficiency(efficiency, axe));
+        assertEquals(28, efficiency.getValue());
+    }
+
+    @Test
+    void usesOnlyTheSelectedToolsEmulatedEfficiencyDuringMining() {
+        final Holder<Enchantment> efficiency = lookup.getOrThrow(Enchantments.EFFICIENCY);
+        final AutoTool.LegacyMining legacy = new AutoTool.LegacyMining(efficiency, false);
+        final AttributeInstance attribute = new AttributeInstance(Attributes.MINING_EFFICIENCY, ignored -> {});
+        final ItemStack pickaxe = new ItemStack(Items.NETHERITE_PICKAXE);
+        pickaxe.enchant(efficiency, 5);
+        assertFalse(legacy.mine(attribute, pickaxe, () -> {
+            assertEquals(26, attribute.getValue());
+            return false;
+        }));
+        assertEquals(0, attribute.getValue());
+
+        attribute.setBaseValue(26);
+        final ItemStack shovel = new ItemStack(Items.IRON_SHOVEL);
+        assertThrows(IllegalStateException.class, () -> legacy.mine(attribute, shovel, () -> {
+            assertEquals(0, attribute.getValue());
+            throw new IllegalStateException();
+        }));
+        assertEquals(26, attribute.getValue());
+
+        attribute.setBaseValue(0);
+        pickaxe.forEachModifier(EquipmentSlot.MAINHAND, (type, modifier) -> {
+            if (type.equals(Attributes.MINING_EFFICIENCY)) {
+                attribute.addTransientModifier(modifier);
+            }
+        });
+        assertTrue(legacy.mine(attribute, pickaxe, () -> attribute.getValue() == 26));
+        assertEquals(0, attribute.getBaseValue());
+    }
+
+    @Test
+    void ranksLegacyToolsUsingTheSameEfficiencyRulesAsMining() {
+        final Holder<Enchantment> efficiency = lookup.getOrThrow(Enchantments.EFFICIENCY);
+        final AutoTool.LegacyMining legacy = new AutoTool.LegacyMining(efficiency, false);
+        final AutoTool.LegacyMining early = new AutoTool.LegacyMining(efficiency, true);
+        final ItemStack pickaxe = new ItemStack(Items.DIAMOND_PICKAXE);
+        pickaxe.enchant(efficiency, 5);
+        inventory.setItem(0, new ItemStack(Items.IRON_SWORD));
+        inventory.setItem(1, new ItemStack(Items.NETHERITE_PICKAXE));
+        inventory.setItem(2, pickaxe);
+        inventory.setItem(3, new ItemStack(Items.IRON_SHOVEL));
+
+        assertEquals(2, AutoTool.bestSlot(inventory, Blocks.STONE.defaultBlockState(), legacy));
+        assertEquals(3, AutoTool.bestSlot(inventory, Blocks.DIRT.defaultBlockState(), legacy));
+        assertEquals(2, AutoTool.bestSlot(inventory, Blocks.DIRT.defaultBlockState(), early));
+        assertEquals(3, AutoTool.bestSlot(inventory, Blocks.SNOW_BLOCK.defaultBlockState(), early));
     }
 
     @Test
@@ -107,10 +162,10 @@ class AutoToolTest {
         inventory.setItem(4, new ItemStack(Items.DIAMOND_AXE));
         inventory.setItem(8, new ItemStack(Items.IRON_SHOVEL));
 
-        assertEquals(0, AutoTool.bestSlot(inventory, Blocks.STONE.defaultBlockState()));
-        assertEquals(3, AutoTool.bestSlot(inventory, Blocks.DIAMOND_ORE.defaultBlockState()));
-        assertEquals(4, AutoTool.bestSlot(inventory, Blocks.OAK_LOG.defaultBlockState()));
-        assertEquals(8, AutoTool.bestSlot(inventory, Blocks.DIRT.defaultBlockState()));
+        assertEquals(0, bestSlot(Blocks.STONE));
+        assertEquals(3, bestSlot(Blocks.DIAMOND_ORE));
+        assertEquals(4, bestSlot(Blocks.OAK_LOG));
+        assertEquals(8, bestSlot(Blocks.DIRT));
         assertEquals(0, inventory.getSelectedSlot());
     }
 
@@ -122,8 +177,37 @@ class AutoToolTest {
         inventory.setItem(2, pickaxe);
         inventory.setItem(3, new ItemStack(Items.IRON_SHOVEL));
 
-        assertEquals(2, AutoTool.bestSlot(inventory, Blocks.STONE.defaultBlockState()));
-        assertEquals(3, AutoTool.bestSlot(inventory, Blocks.DIRT.defaultBlockState()));
+        assertEquals(2, bestSlot(Blocks.STONE));
+        assertEquals(3, bestSlot(Blocks.DIRT));
+    }
+
+    @Test
+    void usesSpecializedToolsAndLeavesBlocksWithNoSpeedBonusAlone() {
+        inventory.setItem(0, new ItemStack(Items.APPLE));
+        inventory.setItem(1, new ItemStack(Items.DIAMOND_HOE));
+        inventory.setItem(2, new ItemStack(Items.DIAMOND_AXE));
+        inventory.setItem(3, new ItemStack(Items.IRON_SWORD));
+        inventory.setItem(4, new ItemStack(Items.SHEARS));
+
+        assertEquals(1, bestSlot(Blocks.HAY_BLOCK));
+        assertEquals(1, bestSlot(Blocks.SCULK));
+        assertEquals(3, bestSlot(Blocks.BAMBOO));
+        assertEquals(3, bestSlot(Blocks.COBWEB));
+        assertEquals(4, bestSlot(Blocks.WOOL.white()));
+        assertEquals(4, bestSlot(Blocks.OAK_LEAVES));
+        assertEquals(4, bestSlot(Blocks.VINE));
+        assertEquals(4, bestSlot(Blocks.GLOW_LICHEN));
+        assertEquals(0, bestSlot(Blocks.GLASS));
+    }
+
+    @Test
+    void ignoresBrokenToolsEvenWhenSelected() {
+        final ItemStack broken = new ItemStack(Items.DIAMOND_PICKAXE);
+        broken.setDamageValue(broken.getMaxDamage());
+        inventory.setItem(0, broken);
+        inventory.setItem(1, new ItemStack(Items.IRON_PICKAXE));
+        inventory.setItem(2, broken.copy());
+        assertEquals(1, bestSlot(Blocks.STONE));
     }
 
     @Test
@@ -134,7 +218,11 @@ class AutoToolTest {
         inventory.setItem(9, new ItemStack(Items.DIAMOND_PICKAXE));
         inventory.setItem(Inventory.SLOT_OFFHAND, new ItemStack(Items.DIAMOND_SHOVEL));
 
-        assertEquals(6, AutoTool.bestSlot(inventory, Blocks.STONE.defaultBlockState()));
-        assertEquals(6, AutoTool.bestSlot(inventory, Blocks.DIRT.defaultBlockState()));
+        assertEquals(6, bestSlot(Blocks.STONE));
+        assertEquals(6, bestSlot(Blocks.DIRT));
+    }
+
+    private int bestSlot(Block block) {
+        return AutoTool.bestSlot(inventory, block.defaultBlockState(), null);
     }
 }

@@ -15,6 +15,7 @@ import best.spectrum.client.module.impl.combat.modules.Criticals;
 import best.spectrum.client.module.impl.player.modules.AutoTool;
 import best.spectrum.client.module.impl.player.modules.automlg.AutoMLG;
 import best.spectrum.client.util.placement.PlacementManager;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -24,8 +25,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -46,11 +45,13 @@ abstract class MultiPlayerGameModeMixin {
         return autoTool == null || !autoTool.keepTool(Minecraft.getInstance());
     }
 
-    @WrapMethod(method = {"startDestroyBlock", "continueDestroyBlock"})
-    private boolean spectrum$mine(BlockPos pos, Direction direction, Operation<Boolean> original) {
-        final AutoTool autoTool = ModuleManager.getInstance().active(AutoTool.class).orElse(null);
-        if (autoTool == null) return original.call(pos, direction);
-        return autoTool.mine(Minecraft.getInstance(), () -> original.call(pos, direction));
+    @ModifyExpressionValue(method = "continueDestroyBlock", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;sameDestroyTarget(Lnet/minecraft/core/BlockPos;)Z"))
+    private boolean spectrum$continueMining(boolean sameTarget) {
+        // An aborted break retains its target. A delayed click still needs vanilla's start action.
+        if (!sameTarget || ((MultiPlayerGameMode) (Object) this).isDestroying()) return sameTarget;
+        final AutoTool tool = ModuleManager.getInstance().active(AutoTool.class).orElse(null);
+        return tool == null || !tool.hasTool();
     }
 
     @WrapOperation(method = "attack", at = @At(value = "INVOKE",
