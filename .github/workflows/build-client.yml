@@ -7,6 +7,10 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      # Use EGL for Minecraft's sRGB framebuffer when Xvfb lacks a matching GLX visual.
+      SDL_VIDEO_FORCE_EGL: '1'
     permissions:
       contents: read
     steps:
@@ -24,8 +28,18 @@ jobs:
       - name: Build the client
         run: ./gradlew --no-daemon clean build
 
+      - name: Install Mesa EGL for client game tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libegl-mesa0
+
       - name: Run client game tests
+        timeout-minutes: 5
         run: ./gradlew --no-daemon runClientGameTest
+
+      - name: Test MiniHUD, Xaero's Minimap and Sodium
+        timeout-minutes: 5
+        run: ./gradlew --no-daemon runClientGameTest -PtestHudMods
 
       - name: Number the dev JAR
         run: |
