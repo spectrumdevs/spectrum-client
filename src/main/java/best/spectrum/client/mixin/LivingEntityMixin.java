@@ -12,6 +12,7 @@ import best.spectrum.client.event.JumpEvent;
 import best.spectrum.client.event.PlayerTravelEvent;
 import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.impl.movement.modules.MountFly;
+import best.spectrum.client.module.impl.movement.modules.Speed;
 import best.spectrum.client.util.rotation.RotationManager;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
@@ -25,6 +26,7 @@ import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LivingEntity.class)
@@ -65,6 +67,14 @@ abstract class LivingEntityMixin {
             if (event.isCancelled()) return;
         }
         original.call(entity, input);
+    }
+
+    @ModifyArg(method = "handleRelativeFrictionAndCalculateMovement", index = 1, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/LivingEntity;move(Lnet/minecraft/world/entity/MoverType;Lnet/minecraft/world/phys/Vec3;)V"))
+    private Vec3 spectrum$speed(Vec3 movement) {
+        if (!((Object) this instanceof LocalPlayer player)) return movement;
+        final Speed speed = ModuleManager.getInstance().active(Speed.class).orElse(null);
+        return speed == null ? movement : speed.adjustMovement(player, movement);
     }
 
     @WrapWithCondition(method = "travelRidden", at = @At(value = "INVOKE",

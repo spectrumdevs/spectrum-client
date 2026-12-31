@@ -7,6 +7,7 @@
 
 package best.spectrum.client.mixin;
 
+import best.spectrum.client.module.impl.movement.modules.Speed;
 import best.spectrum.client.module.impl.player.modules.InvMove;
 import best.spectrum.client.module.impl.player.modules.Safewalk;
 import best.spectrum.client.module.impl.player.modules.automlg.AutoMLG;
@@ -25,7 +26,8 @@ abstract class KeyboardInputMixin {
         final KeyboardInput source = (KeyboardInput) (Object) this;
         final Input guiInput = InvMove.movementInput(source, input);
         final Input movement = Safewalk.movementInput(source, guiInput);
-        final Input corrected = RotationManager.getInstance().movementInput(source, movement);
+        final Input sprint = Speed.movementInput(source, movement);
+        final Input corrected = RotationManager.getInstance().movementInput(source, sprint);
         return AutoMLG.movementInput(source, corrected);
     }
 }

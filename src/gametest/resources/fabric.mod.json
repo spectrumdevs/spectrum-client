@@ -8,6 +8,7 @@
             "best.spectrum.client.module.impl.combat.modules.aura.AuraReachTest",
             "best.spectrum.client.module.impl.misc.modules.breaker.BlockInTest",
             "best.spectrum.client.module.impl.misc.modules.breaker.BreakerTest",
+            "best.spectrum.client.module.impl.movement.modules.SpeedTest",
             "best.spectrum.client.module.impl.player.modules.AutoToolMiningTest",
             "best.spectrum.client.module.impl.player.modules.SafewalkFlightTest",
             "best.spectrum.client.module.impl.player.modules.automlg.SlabLandingTest",

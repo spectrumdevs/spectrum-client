@@ -12,6 +12,7 @@ import best.spectrum.client.module.ModuleRegistry;
 import best.spectrum.client.module.impl.movement.modules.Flight;
 import best.spectrum.client.module.impl.movement.modules.MountFly;
 import best.spectrum.client.module.impl.movement.modules.NoJumpDelay;
+import best.spectrum.client.module.impl.movement.modules.Speed;
 
 public final class MovementRegistry extends ModuleRegistry {
     public MovementRegistry() {
@@ -20,5 +21,6 @@ public final class MovementRegistry extends ModuleRegistry {
         register(Flight::new);
         register(MountFly::new);
         register(NoJumpDelay::new);
+        register(Speed::new);
     }
 }
