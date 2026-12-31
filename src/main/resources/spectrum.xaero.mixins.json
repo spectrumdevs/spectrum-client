@@ -9,7 +9,8 @@
         "MinimapRendererMixin",
         "MinimapOverlayInvoker",
         "MinimapFrameInvoker",
-        "MinimapPipRendererMixin"
+        "MinimapPipRendererMixin",
+        "XaeroMinimapCoreMixin"
     ],
     "injectors": {
         "defaultRequire": 1

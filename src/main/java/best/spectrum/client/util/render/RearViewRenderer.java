@@ -143,29 +143,28 @@ public final class RearViewRenderer implements AutoCloseable {
 
         final LevelRenderState level = game.levelRenderState;
         final CameraRenderState front = level.cameraRenderState;
-        final boolean resetSky = level.shouldResetSkyRenderer;
-        final boolean resetSampler = level.shouldResetChunkLayerSampler;
         final OptionsRenderState options = game.optionsRenderState;
+        final boolean wasRenderingLevel = RenderSystem.isRenderingLevel;
         final GpuBuffer previousGlobals = RenderSystem.getGlobalSettingsUniform();
         final GpuBufferSlice previousProjection = RenderSystem.getProjectionMatrixBuffer();
         final ProjectionType previousType = RenderSystem.getProjectionType();
         rendering = true;
         try {
             level.cameraRenderState = state.cameraRenderState;
-            // The main pass has already applied resource changes for this frame.
-            level.shouldResetSkyRenderer = false;
-            level.shouldResetChunkLayerSampler = false;
             globals.update(width, height, options.glintStrength, level.gameTime, level.worldPartialTicks,
                     options.menuBackgroundBlurriness, state.cameraRenderState.pos,
                     options.textureFiltering == TextureFilteringMethod.RGSS);
             RenderSystem.setProjectionMatrix(projection.getBuffer(state.cameraRenderState.projectionMatrix),
                     ProjectionType.PERSPECTIVE);
             renderer.render(allocator, false, state.cameraRenderState, fog, false);
+
+            // Both views share the sky renderer and sampler reset by this first pass.
+            level.shouldResetSkyRenderer = false;
+            level.shouldResetChunkLayerSampler = false;
         } finally {
             rendering = false;
             level.cameraRenderState = front;
-            level.shouldResetSkyRenderer = resetSky;
-            level.shouldResetChunkLayerSampler = resetSampler;
+            RenderSystem.isRenderingLevel = wasRenderingLevel;
             RenderSystem.setProjectionMatrix(previousProjection, previousType);
             RenderSystem.setGlobalSettingsUniform(previousGlobals);
         }

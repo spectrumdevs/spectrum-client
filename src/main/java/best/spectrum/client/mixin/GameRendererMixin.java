@@ -21,10 +21,13 @@ import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.state.level.CameraEntityRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -55,6 +58,16 @@ abstract class GameRendererMixin {
     private RenderTarget spectrum$rearTarget(RenderTarget target) {
         final RearViewRenderer rear = RearViewRenderer.INSTANCE;
         return rear.isRendering() ? rear.target() : target;
+    }
+
+    @WrapOperation(method = "renderLevel", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/LevelRenderer;render(Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;ZLnet/minecraft/client/renderer/state/level/CameraRenderState;Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;Z)V"))
+    private void spectrum$renderRearView(LevelRenderer renderer, GraphicsResourceAllocator allocator, boolean outline,
+                                         CameraRenderState camera, GpuBufferSlice fog, boolean consistentDepth,
+                                         Operation<Void> original) {
+        // Mods that cache camera matrices or outline textures for the HUD keep the last world pass.
+        RearViewRenderer.INSTANCE.render(renderer, minecraft.gameRenderer.gameRenderState(), allocator, fog);
+        original.call(renderer, allocator, outline, camera, fog, consistentDepth);
     }
 
     @ModifyExpressionValue(method = "renderLevel", at = @At(value = "FIELD",

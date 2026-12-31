@@ -66,8 +66,9 @@ abstract class SodiumWorldRendererMixin {
 
     @Inject(method = "prepareChunkRendering", at = @At("HEAD"))
     private void spectrum$refreshTerrainUniforms(CallbackInfo callback) {
-        // Sodium otherwise uploads terrain uniforms just once, during the front pass.
-        if (uniformBufferManager != null && RearViewRenderer.INSTANCE.isRendering()) {
+        // Sodium otherwise reuses the first camera's terrain uniforms for the entire frame.
+        final RearViewRenderer rear = RearViewRenderer.INSTANCE;
+        if (uniformBufferManager != null && rear.isReady() && !rear.isRendering()) {
             uniformBufferManager.prepareFrame();
         }
     }
