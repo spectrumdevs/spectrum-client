@@ -166,7 +166,12 @@ public final class TextBuffer {
     }
 
     private int adjacent(int position, boolean forward) {
-        int boundary = forward ? characters.following(position) : characters.preceding(position);
+        // On Java 25, preceding(length) can return DONE when the iterator is already at the end.
+        if (!forward && position > 0 && position == value.length()) {
+            characters.last();
+            return characters.previous();
+        }
+        final int boundary = forward ? characters.following(position) : characters.preceding(position);
         return boundary == BreakIterator.DONE ? position : boundary;
     }
 

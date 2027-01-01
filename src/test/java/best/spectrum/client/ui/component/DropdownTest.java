@@ -8,15 +8,40 @@
 package best.spectrum.client.ui.component;
 
 import best.spectrum.client.util.animation.AnimationManager;
+import net.minecraft.client.input.InputQuirks;
+import net.minecraft.client.input.KeyEvent;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.List;
 
+import static com.mojang.blaze3d.platform.InputConstants.KEY_BACKSPACE;
+import static com.mojang.blaze3d.platform.InputConstants.KEY_LEFT;
+import static com.mojang.blaze3d.platform.InputConstants.KEY_RIGHT;
+import static com.mojang.blaze3d.platform.InputConstants.MOD_ALT;
+import static com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL;
 import static com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DropdownTest {
+    @Test
+    void deletesLastWordAfterMovingBackToEndOfFilter() {
+        final Dropdown<String> picker = new Dropdown<>("Filter entities", List.of("Zombie Villager"),
+                value -> value, value -> value, value -> {});
+        final Context context = new Context();
+        picker.charTyped(context, "zombie villager");
+        picker.keyPressed(context, new KeyEvent(KEY_LEFT, 0, 0, false));
+        picker.keyPressed(context, new KeyEvent(KEY_RIGHT, 0, 0, false));
+
+        final int modifier = InputQuirks.REPLACE_CTRL_KEY_WITH_CMD_KEY ? MOD_ALT : MOD_CONTROL;
+        assertTimeoutPreemptively(Duration.ofSeconds(1),
+                () -> picker.keyPressed(context, new KeyEvent(KEY_BACKSPACE, 0, modifier, false)));
+        assertEquals("zombie ", picker.choiceList().filter());
+    }
+
     @Test
     void filteringOutAllRowsDuringADragStillAllowsRelease() {
         final Dropdown<String> picker = new Dropdown<>("Search", List.of("A", "B", "C", "D", "E", "F"),
