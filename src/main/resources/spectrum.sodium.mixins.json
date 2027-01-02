@@ -4,6 +4,7 @@
     "plugin": "best.spectrum.client.compat.HudMixinPlugin",
     "compatibilityLevel": "JAVA_25",
     "client": [
+        "ShaderChunkRendererMixin",
         "SodiumWorldRendererMixin",
         "ViewportAccessor"
     ],

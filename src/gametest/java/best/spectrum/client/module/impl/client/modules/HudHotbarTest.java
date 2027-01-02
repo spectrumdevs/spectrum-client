@@ -11,10 +11,13 @@ import best.spectrum.client.module.ModuleManager;
 import best.spectrum.client.module.setting.IntSetting;
 import best.spectrum.client.ui.hud.HudLayout;
 import best.spectrum.client.ui.hud.HudWidget;
+import best.spectrum.client.util.render.RearViewRenderer;
 import com.mojang.blaze3d.platform.Window;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -22,6 +25,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 public final class HudHotbarTest implements FabricClientGameTest {
+    private int worldPasses;
+
     @Override
     public void runTest(ClientGameTestContext context) {
         try (final TestSingleplayerContext world = context.worldBuilder().create()) {
@@ -36,6 +41,8 @@ public final class HudHotbarTest implements FabricClientGameTest {
                     .filter(setting -> setting.id().equals("margin")).findFirst().orElseThrow();
             final HudLayout.Placement original = widget.placement();
             context.runOnClient(client -> {
+                LevelExtractionEvents.END_EXTRACTION.register(frame -> worldPasses = 0);
+                LevelRenderEvents.START_MAIN.register(frame -> worldPasses++);
                 margin.preview(0);
                 widget.place(new HudLayout.Placement(true, HudLayout.Region.BOTTOM_CENTER, HudLayout.Flow.COLUMN, 0, 0));
             });
@@ -46,6 +53,12 @@ public final class HudHotbarTest implements FabricClientGameTest {
                 context.waitFor(client -> client.player.getAbsorptionAmount() > 0);
                 awaitInset(context, hud, widget, 59);
                 context.runOnClient(client -> {
+                    if (RearViewRenderer.INSTANCE.texture() == null) {
+                        throw new AssertionError("RearView should have a mirror texture");
+                    }
+                    if (worldPasses != 1) {
+                        throw new AssertionError("Mods should see one world pass with RearView enabled, got " + worldPasses);
+                    }
                     client.gui.hud.getChat().clearMessages(false);
                     client.gui.toastManager().clear();
                 });

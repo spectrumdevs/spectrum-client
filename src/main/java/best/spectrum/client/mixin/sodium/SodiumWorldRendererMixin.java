@@ -9,7 +9,6 @@ package best.spectrum.client.mixin.sodium;
 
 import best.spectrum.client.compat.sodium.CombinedFrustum;
 import best.spectrum.client.util.render.RearViewRenderer;
-import net.caffeinemc.mods.sodium.client.render.chunk.ChunkRenderMatrices;
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager;
 import net.caffeinemc.mods.sodium.client.render.chunk.UniformBufferManager;
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport;
@@ -67,16 +66,8 @@ abstract class SodiumWorldRendererMixin {
     @Inject(method = "prepareChunkRendering", at = @At("HEAD"))
     private void spectrum$refreshTerrainUniforms(CallbackInfo callback) {
         // Sodium otherwise reuses the first camera's terrain uniforms for the entire frame.
-        final RearViewRenderer rear = RearViewRenderer.INSTANCE;
-        if (uniformBufferManager != null && rear.isReady() && !rear.isRendering()) {
+        if (uniformBufferManager != null && RearViewRenderer.INSTANCE.isRendering()) {
             uniformBufferManager.prepareFrame();
         }
-    }
-
-    @ModifyVariable(method = "drawChunkLayer", at = @At("HEAD"), argsOnly = true)
-    private ChunkRenderMatrices spectrum$rearProjection(ChunkRenderMatrices matrices) {
-        final RearViewRenderer rear = RearViewRenderer.INSTANCE;
-        if (!rear.isRendering()) return matrices;
-        return new ChunkRenderMatrices(rear.state().cameraRenderState.projectionMatrix, matrices.modelView());
     }
 }
